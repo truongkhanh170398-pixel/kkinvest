@@ -1288,7 +1288,22 @@ window.go=go;
 
 function fillDays(keep){
   const ds=SOURCE.days();
-  $('selDay').innerHTML=ds.slice(-10).reverse().map(d=>'<option value="'+d+'">Phiên '+dmy(d)+'</option>').join('');
+  /* Nguồn tick tự nó chỉ có phiên hôm nay. Nhưng trình trợ giúp lấy lùi được,
+     nên liệt kê thêm các ngày giao dịch gần đây để chọn lại phiên cũ — chọn
+     xong trang sẽ tự kéo phiên đó về. */
+  let dsHien=ds.slice();
+  if(SOURCE===SRC_DNSE){
+    const n0=new Date(Date.now()+7*3600e3);
+    for(let k=0;k<16&&dsHien.length<12;k++){
+      const d=new Date(n0.getTime()-k*86400e3), th=d.getUTCDay();
+      if(th===0||th===6)continue;                      // bỏ thứ bảy, chủ nhật
+      const s=d.toISOString().slice(0,10);
+      if(!dsHien.includes(s))dsHien.push(s);
+    }
+  }
+  dsHien.sort();
+  $('selDay').innerHTML=dsHien.slice(-12).reverse()
+    .map(d=>'<option value="'+d+'">Phiên '+dmy(d)+(ds.includes(d)?'':' · chưa nạp')+'</option>').join('');
   if(keep&&ds.includes(keep))$('selDay').value=keep;
 }
 async function load(first){
@@ -1410,7 +1425,18 @@ $('btnSoat').onclick=async()=>{
 $('btnFilt').onclick=e=>{e.stopPropagation();$('filtMenu').classList.toggle('open');};
 document.addEventListener('click',e=>{if(!$('filtMenu').contains(e.target)&&e.target!==$('btnFilt'))$('filtMenu').classList.remove('open');});
 $('btnPause').onclick=()=>{paused=!paused;$('btnPause').classList.toggle('on',!paused);$('btnPause').textContent=paused?'▶':'❚❚';};
-$('selDay').onchange=()=>{prevKeys=new Set();render();};
+$('selDay').onchange=async()=>{
+  prevKeys=new Set();
+  const d=$('selDay').value;
+  // Chọn một phiên chưa nạp thì kéo về từ trình trợ giúp rồi mới vẽ.
+  if(SOURCE===SRC_DNSE&&!SOURCE.days().includes(d)){
+    $('stat').textContent='⏳ đang lấy phiên '+dmy(d)+'… (quét cả rổ nên mất vài chục giây)';
+    const n=await SRC_DNSE.napNgay(d);
+    if(n===false)$('stat').textContent='⚠ không lấy được phiên '+dmy(d)+' — cần mở radar ở http://127.0.0.1:8787 và để cửa sổ trợ giúp chạy';
+    else fillDays(d);
+  }
+  render();
+};
 // Ngưỡng là lựa chọn của user, trang KHÔNG tự đổi — mặc định 3 tỷ (xem thẻ
 // <option selected>), và chọn mức nào thì lần sau mở trang vẫn là mức đó.
 $('selTh').onchange=()=>{try{localStorage.setItem('radar_nguong',$('selTh').value);}catch(e){} render();}; $('selSec').onchange=render; $('selGrp').onchange=render; $('chkAuc').onchange=render;
@@ -1477,6 +1503,37 @@ const LSLON=(function(){
     return {ngay:d,soMa:Object.keys(theoMa).length,soLenh:rows.length,xoaCt:donDep()};
   }
 
+  /* Nạp lệnh lớn của MỘT PHIÊN CŨ từ trình trợ giúp chạy ở máy.
+     Trình duyệt không gọi thẳng DNSE được (chặn IP ngoài VN, lại không có
+     header CORS), nhưng trình trợ giúp thì gọi được — và DNSE cho lấy lùi tới
+     hàng tháng, đã đo lùi 1/7/30 ngày đều trả đủ lệnh kèm chiều mua bán thật.
+     Nên không có lý do gì bắt người dùng ngồi chờ tích từng ngày. */
+  async function napPhienCu(d){
+    const net=layNet();
+    if(net[d])return {ngay:d,sanCo:true};
+    try{
+      const r=await fetch('http://127.0.0.1:8787/lenh?ngay='+d+'&min=100000000',
+        {cache:'no-store',signal:AbortSignal.timeout(180000)});
+      if(!r.ok)return {loi:'trình trợ giúp trả lỗi '+r.status};
+      const j=await r.json();
+      if(!j||!Array.isArray(j.lenh))return {loi:'dữ liệu không hợp lệ'};
+      if(!j.lenh.length)return {loi:'phiên '+dmy(d)+' không có lệnh lớn nào'};
+      const theoMa={};
+      for(const x of j.lenh){
+        const o=theoMa[x.tk]||(theoMa[x.tk]={mua:0,ban:0,nMua:0,nBan:0,to:0});
+        if(x.dir==='B'){o.mua+=x.val;o.nMua++;}else{o.ban+=x.val;o.nBan++;}
+        if(x.val>o.to)o.to=x.val;
+      }
+      for(const tk in theoMa)theoMa[tk].rong=theoMa[tk].mua-theoMa[tk].ban;
+      net[d]=theoMa; ghi(K_NET,net);
+      ghi(K_CT+d,j.lenh.map(x=>[x.t,x.tk,x.px,x.vol,x.val,x.dir]));
+      donDep();
+      return {ngay:d,soMa:Object.keys(theoMa).length,soLenh:j.lenh.length};
+    }catch(e){
+      return {loi:'không gọi được 127.0.0.1:8787 — mở radar bằng địa chỉ đó và để cửa sổ trợ giúp chạy'};
+    }
+  }
+
   /* ── Giá / KL thoả thuận / khối ngoại, lấy từ VNDirect ── */
   const nho={};
   async function goi(duong){
@@ -1531,6 +1588,14 @@ const LSLON=(function(){
       bang.innerHTML='<tbody><tr><td class="empty">VNDirect không trả dữ liệu cho mã này.</td></tr></tbody>';return;}
 
     const ds=nn.ds.slice(-sl);
+    // Phiên nào chưa có lệnh lớn thì kéo về luôn từ trình trợ giúp, khỏi bắt
+    // người dùng ngồi chờ tích từng ngày — DNSE cho lấy lùi hàng tháng.
+    const thieu=ds.filter(d=>!net[d]);
+    if(thieu.length){
+      tieu.textContent=tk+' · đang lấy lệnh lớn '+thieu.length+' phiên…';
+      for(const d of thieu)await napPhienCu(d);
+      Object.assign(net,layNet());
+    }
     tieu.textContent=tk+' · '+ds.length+' phiên · '+dmy(ds[0])+' → '+dmy(ds[ds.length-1]);
 
     // chuỗi phiên liên tiếp cùng chiều của LỆNH LỚN, tính ngược từ phiên mới nhất
@@ -1584,7 +1649,7 @@ const LSLON=(function(){
       +'Chi tiết từng lệnh giữ <b>'+GIU_CT+' phiên</b> rồi tự xoá, số ròng theo ngày giữ lại lâu dài.';
   }
 
-  return {chot,ve,donDep,layNet};
+  return {chot,ve,donDep,layNet,napPhienCu};
 })();
 
 radarInit();

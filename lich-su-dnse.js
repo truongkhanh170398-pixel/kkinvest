@@ -108,21 +108,27 @@ function layRo() {
 
 /* ── gom cả rổ ──────────────────────────────────────────────── */
 let nho = { ngay: '', luc: 0, lenh: [], soMa: 0, tongLenh: 0, den: 0 };
-let dangGom = null;   // gom đang chạy — request sau bám vào, không gom chồng
+const nhoCu = {};   // phiên cũ đã quét, khoá theo ngày
+let dangGom = null;
+const dangGomCu = {};   // mỗi ngày chỉ quét một lần tại một thời điểm   // gom đang chạy — request sau bám vào, không gom chồng
 
 // Khoá chống trùng khi ghép phần mới vào phần cũ. Dùng đúng những trường mà
 // một lệnh khớp không thể trùng nhau: thời điểm + mã + giá + khối lượng.
 const khoaLenh = x => x.t + '|' + x.tk + '|' + x.px + '|' + x.vol;
 
-async function gomTatCa() {
-  const d = new Date(Date.now() + 7 * 3600e3);
-  const ngay = d.toISOString().slice(0, 10);
+/* ngayXin: lấy một PHIÊN CŨ (YYYY-MM-DD). Bỏ trống thì lấy phiên hôm nay.
+   DNSE cho lấy lùi — đã đo: lùi 1, 7 và 30 ngày đều trả về đủ lệnh khớp kèm
+   chiều mua/bán thật, nên không có lý do gì bắt người dùng ngồi chờ tích dần. */
+async function gomTatCa(ngayXin) {
+  const d = ngayXin ? new Date(ngayXin + 'T12:00:00+07:00') : new Date(Date.now() + 7 * 3600e3);
+  const ngay = ngayXin || d.toISOString().slice(0, 10);
   const moCua = Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 2, 0, 0) / 1000); // 9h VN
-  const den = Math.floor(Date.now() / 1000);
+  // phiên cũ thì chốt ở 15h VN; phiên hôm nay thì lấy tới lúc này
+  const den = ngayXin ? moCua + 6 * 3600 : Math.floor(Date.now() / 1000);
   // Lần đầu trong ngày thì quét cả phiên; những lần sau chỉ lấy PHẦN MỚI kể từ
   // mốc đã quét. Quét cả phiên mất hơn 120 giây với 329k lệnh, lấy phần mới chỉ
   // vài giây — đây là khác biệt giữa 'cổng không bao giờ trả lời' và 'tức thì'.
-  const tiep = (nho.ngay === ngay && nho.den > 0);
+  const tiep = (!ngayXin && nho.ngay === ngay && nho.den > 0);
   const tu = tiep ? Math.max(moCua, nho.den - 120) : moCua;   // lùi 2 phút cho chắc
   const UNI = layRo();
 
@@ -156,14 +162,16 @@ async function gomTatCa() {
     gop.sort((a, b) => a.t - b.t);
     tongLenh += nho.tongLenh;
   }
-  nho = { ngay, luc: Date.now(), lenh: gop, soMa: UNI.length, tongLenh, den };
+  const goi = { ngay, luc: Date.now(), lenh: gop, soMa: UNI.length, tongLenh, den };
+  // phiên cũ cất riêng để không đè lên bộ nhớ của phiên đang chạy
+  if (ngayXin) nhoCu[ngayXin] = goi; else nho = goi;
   console.log('\r  ' + (tiep ? 'cập nhật' : 'xong') + ': ' + tongLenh.toLocaleString('vi-VN')
     + ' lệnh cả phiên · giữ '
     + gop.length.toLocaleString('vi-VN') + ' lệnh ≥' + (NGUONG_MIN / 1e6) + ' triệu · '
     + ((Date.now() - t0) / 1000).toFixed(1) + 's' + (loi ? ' · ' + loi + ' mã lỗi' : '') + '        ');
   const n3 = gop.filter(x => x.val >= 3e9).length;
   console.log('  trong đó ' + gop.filter(x => x.val >= 1e9).length + ' lệnh ≥1 tỷ · ' + n3 + ' lệnh ≥3 tỷ');
-  return nho;
+  return goi;
 }
 
 /* ── máy chủ nhỏ ở 127.0.0.1: vừa phục vụ trang radar, vừa trả lịch sử ──
@@ -215,6 +223,20 @@ http.createServer(async (req, res) => {
 
   try {
     const hnay = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+    const xin = (u.searchParams.get('ngay') || '').trim();
+    if (xin && xin !== hnay) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(xin)) { res.writeHead(400).end('{"loi":"ngày không hợp lệ"}'); return; }
+      if (!nhoCu[xin]) {
+        if (!dangGomCu[xin]) dangGomCu[xin] = gomTatCa(xin).finally(() => { delete dangGomCu[xin]; });
+        await dangGomCu[xin];
+      }
+      const g = nhoCu[xin] || { ngay: xin, lenh: [], soMa: 0, tongLenh: 0, luc: Date.now() };
+      const m = Math.max(0, +u.searchParams.get('min') || 0);
+      const ds = m ? g.lenh.filter(x => x.val >= m) : g.lenh;
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ngay: g.ngay, soMa: g.soMa, tongLenh: g.tongLenh, luc: g.luc, tong: ds.length, lenh: ds }));
+      return;
+    }
     // Gom chỉ chạy MỘT lần tại một thời điểm: request đến giữa chừng thì bám vào
     // lần gom đang chạy. Trước đây mỗi request lại gom riêng, gom chồng lên nhau
     // nên cổng không bao giờ trả lời kịp.
