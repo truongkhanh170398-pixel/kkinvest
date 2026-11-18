@@ -14,6 +14,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { donSau, conSot } = require('./don-nguon');
 
 const GOC = 'https://phantich.aas.com.vn/be/api/v1/equity-compass/public';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -135,7 +136,7 @@ const lamCSV = (dau, hang) => 'sep=;\r\n'
 
   const web = xuatChoWeb(ds);
   fs.writeFileSync(path.join(__dirname, 'aas-luandiem.json'),
-    JSON.stringify({ quetLuc: new Date().toISOString(), nguon: 'AAS Research — phantich.aas.com.vn/equity-compass', ma: web }));
+    JSON.stringify({ quetLuc: new Date().toISOString(), ma: donSau(web) }));
   console.log('  ✓ aas-luandiem.json — ' + Object.keys(web).length + ' mã (bản cho web)');
 
   const ngay = ds.map(x => x.report_date).sort();

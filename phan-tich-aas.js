@@ -16,6 +16,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { donSau } = require('./don-nguon');
 
 const GOC_AAS = 'https://phantich.aas.com.vn/be/api/v1/equity-compass/public';
 const API_CHAT = process.env.KK_API || 'https://kkinvest.vercel.app/api/chat';
@@ -164,7 +165,7 @@ async function hoiAI(chu, ma, themCTCK) {
       const b = await hoiAI(chu, ma, await tomTatCTCK(ma));
       // không lưu nguồn/link vào bản phục vụ cho web — user yêu cầu bỏ hết dẫn nguồn.
       // Truy lại bài gốc thì xem du-lieu-aas/bao-cao.json (chỉ nằm ở máy, không deploy).
-      cu[ma] = Object.assign({ ngay: x.report_date, soChu: chu.length }, b);
+      cu[ma] = donSau(Object.assign({ ngay: x.report_date, soChu: chu.length }, b));
       xong++;
       console.log('  ✓ ' + ma.padEnd(5) + x.report_date + ' · ' + chu.length + ' ký tự PDF · '
         + String(b.mot_cau || '').slice(0, 70));
