@@ -256,7 +256,7 @@
       <div class="hright">
         <div class="hrow">
           <select class="ctl" id="selDay"></select>
-          <div class="seg" id="segView"><button class="on" data-v="dash">▦ Dashboard</button><button data-v="map">🗺 Bản đồ <span class="badge">NEW</span></button></div>
+          <div class="seg" id="segView"><button class="on" data-v="dash">▦ Dashboard</button><button data-v="map">🗺 Bản đồ</button><button data-v="ls">📒 Lịch sử lệnh lớn <span class="badge">NEW</span></button></div>
           <div class="drop">
             <button class="ctl" id="btnFilt">▽ Bộ lọc thông minh</button>
             <div class="dropmenu" id="filtMenu">
@@ -369,6 +369,20 @@
   <div id="viewMap" class="hide">
     <div class="panel"><div class="hd"><div class="ico g">🗺</div><div class="htxt"><b>Bản đồ dòng tiền lệnh lớn</b><span>Ô càng to = giá trị càng lớn · xanh = mua ròng · đỏ = bán ròng · nhóm theo ngành</span></div></div>
       <div id="mapBody"></div></div>
+  </div>
+
+  <div id="viewLS" class="hide">
+    <div class="panel">
+      <div class="hd"><div class="ico b">📒</div>
+        <div class="htxt"><b>Lịch sử lệnh lớn theo phiên</b><span id="lsTieu">—</span></div>
+        <div class="hact">
+          <input class="srch" id="lsMa" placeholder="Mã (VD: HPG)" style="width:110px;text-transform:uppercase">
+          <select class="ctl" id="lsNgay"><option value="5">5 phiên gần nhất</option><option value="10" selected>10 phiên</option><option value="15">15 phiên</option></select>
+          <button class="ctl" id="lsLuu" title="Chốt số liệu phiên hôm nay vào lịch sử">💾 Chốt phiên</button>
+        </div></div>
+      <div class="tbl" style="max-height:560px"><table id="lsBang"></table></div>
+      <div class="note" id="lsGhiChu"></div>
+    </div>
   </div>
 </div>
 
@@ -1298,10 +1312,18 @@ $('segSide').querySelectorAll('button').forEach(b=>b.onclick=()=>{
   $('segSide').querySelectorAll('button').forEach(x=>x.classList.remove('on','b','s'));
   b.classList.add('on'); if(b.dataset.s==='buy')b.classList.add('b'); if(b.dataset.s==='sell')b.classList.add('s');
   side=b.dataset.s; prevKeys=new Set(); render();});
+$('lsLuu').onclick=()=>{const k=LSLON.chot();
+  $('lsGhiChu').textContent=k.loi?('⚠ '+k.loi)
+    :('✓ đã chốt phiên '+dmy(k.ngay)+' · '+k.soMa+' mã · '+k.soLenh.toLocaleString('vi-VN')+' lệnh lớn'+(k.xoaCt?' · dọn '+k.xoaCt+' phiên chi tiết cũ':''));
+  if(!k.loi)LSLON.ve();};
+$('lsNgay').onchange=()=>LSLON.ve();
+$('lsMa').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();LSLON.ve();}});
 $('segView').querySelectorAll('button').forEach(b=>b.onclick=()=>{
   $('segView').querySelectorAll('button').forEach(x=>x.classList.remove('on'));
   b.classList.add('on'); view=b.dataset.v;
-  $('viewDash').className=view==='dash'?'':'hide'; $('viewMap').className=view==='map'?'':'hide';});
+  $('viewDash').className=view==='dash'?'':'hide'; $('viewMap').className=view==='map'?'':'hide';
+  $('viewLS').className=view==='ls'?'':'hide';
+  if(view==='ls')LSLON.ve();});
 $('segSec').querySelectorAll('button').forEach(b=>b.onclick=()=>{
   $('segSec').querySelectorAll('button').forEach(x=>x.classList.remove('on'));
   b.classList.add('on'); secMode=b.dataset.m; render();});
@@ -1399,6 +1421,171 @@ $('selNhip').onchange=()=>{SRC_24H.datNhip(+$('selNhip').value);setAuto();};
 $('selGop').onchange=()=>{ND.gop=+$('selGop').value;prevKeys=new Set();render();};
 $('chkNen').onchange=()=>{prevKeys=new Set();render();};
 $('selSec').innerHTML='<option value="">Tất cả ngành</option>'+Object.keys(SECTORS).map(s=>'<option>'+s+'</option>').join('');
+
+
+/* ═══════════════ LỊCH SỬ LỆNH LỚN THEO PHIÊN ═══════════════
+   Luồng tick chỉ nói "hôm nay có lệnh lớn". Một phiên đột biến đơn lẻ nói được
+   rất ít; thứ đáng tin là CHUỖI nhiều phiên cùng chiều và việc giá có giữ được
+   sau khi tiền vào hay không. Module này dựng đúng bảng theo dõi đó.
+
+   Hai nguồn ghép lại:
+     · Lệnh lớn mua/bán chủ động — từ luồng tick DNSE, chỉ có từ lúc bắt đầu
+       chốt phiên, nên tích dần theo ngày.
+     · Giá, KL khớp lệnh, KL thoả thuận, khối ngoại mua/bán/ròng — từ VNDirect
+       api-finfo, lấy lùi được nên không phải chờ tích.
+
+   Cách lưu:
+     · radar_lslon_ct_<ngày>  CHI TIẾT từng lệnh lớn — tự xoá sau 15 phiên
+     · radar_lslon_net        số RÒNG theo ngày × mã — giữ lại lâu dài
+   Chi tiết nặng vài nghìn dòng mỗi phiên nên không giữ mãi trong localStorage;
+   số ròng thì nhẹ. */
+const LSLON=(function(){
+  const K_NET='radar_lslon_net', K_CT='radar_lslon_ct_', GIU_CT=15;
+  const FINFO='https://api-finfo.vndirect.com.vn/v4/';
+  const doc=k=>{try{return JSON.parse(localStorage.getItem(k))||null;}catch(e){return null;}};
+  const ghi=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true;}catch(e){return false;}};
+  const layNet=()=>doc(K_NET)||{};
+
+  /* Xoá chi tiết cũ hơn GIU_CT PHIÊN ĐÃ LƯU, không phải 15 ngày lịch: cuối
+     tuần và nghỉ lễ không có phiên nên đếm theo ngày lịch sẽ xoá nhầm. */
+  function donDep(){
+    const giu=new Set(Object.keys(layNet()).sort().slice(-GIU_CT));
+    let xoa=0;
+    for(let i=0;i<localStorage.length;i++){
+      const k=localStorage.key(i);
+      if(k&&k.indexOf(K_CT)===0&&!giu.has(k.slice(K_CT.length))){localStorage.removeItem(k);xoa++;i--;}
+    }
+    return xoa;
+  }
+
+  /* Chốt phiên: gom lệnh lớn đang có trong luồng thành số ròng theo mã. */
+  function chot(ngay){
+    if(typeof SRC_DNSE==='undefined')return {loi:'chưa có nguồn tick'};
+    const d=ngay||vnDate(Math.floor(Date.now()/1000));
+    const rows=SRC_DNSE.load(d,0);
+    if(!rows.length)return {loi:'phiên '+dmy(d)+' chưa có lệnh lớn nào trong luồng'};
+    const theoMa={};
+    for(const r of rows){
+      const o=theoMa[r.tk]||(theoMa[r.tk]={mua:0,ban:0,nMua:0,nBan:0,to:0});
+      if(r.dir==='B'){o.mua+=r.val;o.nMua++;}else{o.ban+=r.val;o.nBan++;}
+      if(r.val>o.to)o.to=r.val;
+    }
+    for(const tk in theoMa)theoMa[tk].rong=theoMa[tk].mua-theoMa[tk].ban;
+    const net=layNet(); net[d]=theoMa;
+    if(!ghi(K_NET,net))return {loi:'localStorage đầy, không ghi được'};
+    ghi(K_CT+d,rows.map(r=>[r.t,r.tk,r.px,r.vol,r.val,r.dir]));
+    return {ngay:d,soMa:Object.keys(theoMa).length,soLenh:rows.length,xoaCt:donDep()};
+  }
+
+  /* ── Giá / KL thoả thuận / khối ngoại, lấy từ VNDirect ── */
+  const nho={};
+  async function goi(duong){
+    for(const p of [x=>x,x=>'/api/proxy?url='+encodeURIComponent(x)]){
+      try{
+        const r=await fetch(p(FINFO+duong),{cache:'no-store',signal:AbortSignal.timeout(12000)});
+        if(!r.ok)continue;
+        const j=await r.json();
+        if(j&&Array.isArray(j.data))return j.data;
+      }catch(e){}
+    }
+    return null;
+  }
+  async function nenMa(tk,tuNgay){
+    const khoa=tk+'|'+tuNgay;
+    if(nho[khoa])return nho[khoa];
+    const [gia,ngoai]=await Promise.all([
+      goi('stock_prices?q=code:'+tk+'~date:gte:'+tuNgay+'&size=400&sort=date:asc'),
+      goi('foreigns?q=code:'+tk+'~tradingDate:gte:'+tuNgay+'&size=400&sort=tradingDate:asc')
+    ]);
+    if(!gia)return (nho[khoa]=null);
+    const m={};
+    for(const g of gia)m[g.date]={c:g.close,h:g.high,l:g.low,o:g.open,
+      klKhop:g.nmVolume,gtKhop:g.nmValue,klTT:g.ptVolume,gtTT:g.ptValue,pct:g.pctChange};
+    for(const x of (ngoai||[])){const d=m[x.tradingDate];if(d){d.nnMua=x.buyVal;d.nnBan=x.sellVal;d.nnRong=x.netVal;}}
+    const ds=Object.keys(m).sort();
+    // trung bình 20 phiên TRƯỚC mỗi phiên, để biết khối lượng hôm đó gấp mấy lần thường
+    ds.forEach((d,i)=>{let s=0,c=0;for(let k=Math.max(0,i-20);k<i;k++){s+=m[ds[k]].klKhop||0;c++;}
+      m[d].tb20=c?s/c:0; m[d].i=i;});
+    return (nho[khoa]={m,ds});
+  }
+
+  /* ── Dựng bảng cho MỘT mã, mỗi dòng một phiên ── */
+  async function ve(){
+    const tieu=$('lsTieu'), bang=$('lsBang'), gc=$('lsGhiChu');
+    const tk=(($('lsMa')&&$('lsMa').value)||'').trim().toUpperCase();
+    const sl=+($('lsNgay')&&$('lsNgay').value)||10;
+    const net=layNet(), ngayNet=Object.keys(net).sort();
+
+    if(!tk){
+      const co=ngayNet.length;
+      tieu.textContent=co?(co+' phiên đã chốt lệnh lớn'):'chưa chốt phiên nào';
+      bang.innerHTML='<tbody><tr><td class="empty">Nhập <b>mã cổ phiếu</b> ở ô trên để xem lịch sử từng phiên.'
+        +(co?'':'<br>Lệnh lớn mua/bán chủ động chỉ có từ lúc anh bấm <b>💾 Chốt phiên</b>; giá, khối lượng thoả thuận và khối ngoại thì lấy lùi được ngay.')+'</td></tr></tbody>';
+      gc.innerHTML=''; return;
+    }
+
+    tieu.textContent='đang lấy dữ liệu '+tk+'…';
+    const d0=new Date(Date.now()-(sl+35)*86400e3).toISOString().slice(0,10);
+    const nn=await nenMa(tk,d0);
+    if(!nn){tieu.textContent='không lấy được dữ liệu '+tk;
+      bang.innerHTML='<tbody><tr><td class="empty">VNDirect không trả dữ liệu cho mã này.</td></tr></tbody>';return;}
+
+    const ds=nn.ds.slice(-sl);
+    tieu.textContent=tk+' · '+ds.length+' phiên · '+dmy(ds[0])+' → '+dmy(ds[ds.length-1]);
+
+    // chuỗi phiên liên tiếp cùng chiều của LỆNH LỚN, tính ngược từ phiên mới nhất
+    const rongTai=d=>{const o=net[d]&&net[d][tk];return o?o.rong:null;};
+    let chuoi=0,dauChuoi=0;
+    for(let k=ds.length-1;k>=0;k--){
+      const v=rongTai(ds[k]); if(v==null)break;
+      const s=Math.sign(v); if(!dauChuoi)dauChuoi=s;
+      if(s===dauChuoi&&s!==0)chuoi++; else break;
+    }
+    const congDon=ds.reduce((s,d)=>s+(rongTai(d)||0),0);
+
+    let h='<thead><tr><th>Ngày</th><th>Đóng</th><th>Cao</th><th>Thấp</th><th>Biên ngày</th>'
+      +'<th>KL khớp</th><th>KL/TB20</th><th>KL thoả thuận</th>'
+      +'<th>NN mua</th><th>NN bán</th><th>NN ròng</th>'
+      +'<th>Lệnh lớn mua</th><th>Lệnh lớn bán</th><th>Ròng lệnh lớn</th><th>Ghi chú</th></tr></thead><tbody>';
+    for(let k=ds.length-1;k>=0;k--){
+      const d=ds[k], b=nn.m[d], o=net[d]&&net[d][tk];
+      const bien=(b.h!=null&&b.l!=null)?fmt((b.h-b.l)*1000)+'đ':'—';
+      const tyLe=b.tb20?Math.round(b.klKhop/b.tb20*100):null;
+
+      /* Ghi chú: hấp thụ hay phân phối.
+         Hấp thụ  = lệnh lớn mua ròng mà giá không giảm.
+         Phân phối = khối lượng nở hơn hẳn thường mà giá vẫn giảm. */
+      let ghiChu='—';
+      if(o&&o.rong>0&&b.pct>=0)ghiChu='<span class="tag b">Hấp thụ</span>';
+      else if(o&&o.rong<0&&b.pct<0)ghiChu='<span class="tag s">Xả</span>';
+      else if(tyLe!=null&&tyLe>=150&&b.pct<0)ghiChu='<span class="tag s">Phân phối</span>';
+      else if(tyLe!=null&&tyLe>=150&&b.pct>0)ghiChu='<span class="tag b">Bùng nổ KL</span>';
+
+      const cot=(v,xanh)=>'<td class="'+(v>0?'up':(v<0?'down':''))+'">'+(v==null?'—':ty(v))+'</td>';
+      h+='<tr><td>'+dmy(d)+'</td>'
+        +'<td><b>'+fmt(b.c*1000)+'</b></td><td>'+fmt(b.h*1000)+'</td><td>'+fmt(b.l*1000)+'</td><td>'+bien+'</td>'
+        +'<td>'+fmt(b.klKhop)+'</td><td'+(tyLe>=150?' style="color:var(--accent);font-weight:700"':'')+'>'+(tyLe!=null?tyLe+'%':'—')+'</td>'
+        +'<td>'+(b.klTT?fmt(b.klTT):'—')+'</td>'
+        +'<td class="up">'+(b.nnMua!=null?ty(b.nnMua):'—')+'</td>'
+        +'<td class="down">'+(b.nnBan!=null?ty(b.nnBan):'—')+'</td>'
+        +cot(b.nnRong==null?null:b.nnRong)
+        +'<td class="up">'+(o?ty(o.mua):'—')+'</td><td class="down">'+(o?ty(o.ban):'—')+'</td>'
+        +cot(o?o.rong:null)
+        +'<td>'+ghiChu+'</td></tr>';
+    }
+    h+='</tbody>';
+    bang.innerHTML=h;
+
+    const coLon=ds.filter(d=>net[d]&&net[d][tk]).length;
+    gc.innerHTML='<b>Chuỗi lệnh lớn:</b> '+(chuoi?('<b style="color:var(--accent)">'+chuoi+' phiên liên tiếp '+(dauChuoi>0?'mua':'bán')+' ròng</b>'+(chuoi>=3?' — đủ dài để đáng tin hơn một phiên đột biến':' — còn ngắn, chưa nói lên nhiều')):'chưa có')
+      +' · <b>Cộng dồn '+ds.length+' phiên:</b> '+ty(congDon)
+      +'. Cột lệnh lớn chỉ có ở <b>'+coLon+'/'+ds.length+' phiên</b> đã chốt — phần còn lại trống vì luồng tick không lấy lùi được. '
+      +'Giá, khối lượng thoả thuận và khối ngoại lấy từ VNDirect nên có đủ. '
+      +'Chi tiết từng lệnh giữ <b>'+GIU_CT+' phiên</b> rồi tự xoá, số ròng theo ngày giữ lại lâu dài.';
+  }
+
+  return {chot,ve,donDep,layNet};
+})();
 
 radarInit();
 try{ const nl=localStorage.getItem('radar_nguong');
