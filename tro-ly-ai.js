@@ -42,6 +42,8 @@
     '.aiM.u{align-self:flex-end;background:#1d2b4a;border:1px solid #2a3c62;white-space:pre-wrap}',
     '.aiM.a{align-self:flex-start;background:#121a2c;border:1px solid #1c2740}',
     '.aiM.e{align-self:stretch;background:#2a1520;border:1px solid #5a2435;color:#f0a8b6;font-size:12px;white-space:pre-wrap}',
+    '.aiTra{align-self:flex-start;max-width:92%;font-size:10.5px;color:#7e8db0;line-height:1.45;',
+      'background:#0b1120;border:1px solid #16203a;border-radius:9px;padding:5px 9px;margin-bottom:-4px}',
     '.aiM p{margin:0 0 7px}.aiM p:last-child{margin:0}',
     '.aiM ul{margin:0 0 7px;padding-left:17px}.aiM li{margin:2px 0}',
     '.aiM h4{margin:9px 0 5px;font-size:12px;letter-spacing:.6px;color:#e2b33b;text-transform:uppercase}',
@@ -173,6 +175,20 @@
     if (loai === 'a') d.innerHTML = md(chu); else d.textContent = chu;
     body.appendChild(d); body.scrollTop = body.scrollHeight;
     return d;
+  }
+
+  /* Dòng "đã tra" đặt NGAY TRÊN câu trả lời: liệt kê những gì server vừa đi
+     lấy thật về cho câu hỏi này. Có dòng này thì người đọc biết con số trong
+     câu trả lời từ đâu ra, thay vì phải tin suông. */
+  function veDaTra(oA, ds) {
+    var d = oA.previousSibling;
+    if (!d || d.className !== 'aiTra') {
+      d = document.createElement('div');
+      d.className = 'aiTra';
+      body.insertBefore(d, oA);
+    }
+    d.textContent = '🔎 đã tra: ' + ds.join(' · ');
+    body.scrollTop = body.scrollHeight;
   }
 
   /* ── khoá Gemini ──────────────────────────────────────────── */
@@ -314,6 +330,9 @@
             // server đã quy mọi nhà cung cấp về một dạng: {t:"…"} rồi {xong:{…}}
             // Luồng mở ngay từ đầu (chống 504) nên lỗi cũng về bằng đường này.
             if (o.loi) { loiLuong = o; continue; }
+            // agent báo nó vừa đi tra những gì — hiện ra để không ai tưởng
+            // AI tự nhớ ra số liệu
+            if (o.congcu && o.congcu.length) { veDaTra(oA, o.congcu); continue; }
             if (o.xong) { ketThuc = o.xong.het; nguon = o.xong; continue; }
             if (o.t) { ra += o.t; oA.innerHTML = md(ra); body.scrollTop = body.scrollHeight; }
           }
