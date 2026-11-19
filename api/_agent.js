@@ -34,18 +34,33 @@ async function js(u, ms, hd) {
 
 /* ── báo cáo phân tích AAS đã được AI gạn thành luận điểm ──
    Hai tệp nằm ngay trong bản deploy nên gọi bằng chính địa chỉ của site. */
-const GOC = () => process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL
-                                         : 'https://kkinvest.vercel.app';
+// Thử tên miền CHÍNH THỨC trước. URL riêng của từng bản deploy (VERCEL_URL)
+// thường bị Vercel Authentication chặn, gọi vào chỉ nhận 401 — đo thật: kho báo
+// cáo rỗng trên bản live trong khi gọi ở máy thì đầy đủ.
+function dsGoc() {
+  const h = [];
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) h.push('https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL);
+  h.push('https://kkinvest.vercel.app');
+  if (process.env.VERCEL_URL) h.push('https://' + process.env.VERCEL_URL);
+  return [...new Set(h)];
+}
 let nhoAAS = null;
 async function layAAS() {
-  if (nhoAAS && Date.now() - nhoAAS.luc < 1800000) return nhoAAS.d;
-  const g = GOC();
-  const [bt, ld] = await Promise.all([
-    js(g + '/aas-bantin.json', 12000),
-    js(g + '/aas-luandiem.json', 12000)
-  ]);
-  const d = { bantin: (bt && bt.ma) || {}, luandiem: (ld && ld.ma) || {} };
-  nhoAAS = { luc: Date.now(), d };
+  if (nhoAAS && Date.now() - nhoAAS.luc < nhoAAS.han) return nhoAAS.d;
+  let d = { bantin: {}, luandiem: {}, taiDuoc: false };
+  for (const g of dsGoc()) {
+    const [bt, ld] = await Promise.all([
+      js(g + '/aas-bantin.json', 12000),
+      js(g + '/aas-luandiem.json', 12000)
+    ]);
+    const a = (bt && bt.ma) || {}, b = (ld && ld.ma) || {};
+    if (Object.keys(a).length || Object.keys(b).length) {
+      d = { bantin: a, luandiem: b, taiDuoc: true };
+      break;
+    }
+  }
+  // Tải hỏng thì chỉ nhớ 1 phút, kẻo cả nửa tiếng sau vẫn báo rỗng oan.
+  nhoAAS = { luc: Date.now(), han: d.taiDuoc ? 1800000 : 60000, d };
   return d;
 }
 
@@ -54,6 +69,10 @@ const dong = a => (Array.isArray(a) ? a : [a]).filter(Boolean).map(x => '· ' + 
 async function cuLuanDiem(ma) {
   const d = await layAAS();
   const b = d.bantin[ma], l = d.luandiem[ma];
+  // Kho không tải được thì TRẢ RỖNG, đừng báo "chưa có báo cáo": hai chuyện đó
+  // khác nhau, và báo sai làm trợ lý nói "mã này không có báo cáo nào" trong khi
+  // báo cáo vẫn nằm đó.
+  if (!d.taiDuoc) return null;
   if (!b && !l) return 'Chưa có báo cáo phân tích nào cho ' + ma + ' trong kho của trang.';
   const p = ['LUẬN ĐIỂM & DỰ PHÓNG ' + ma];
   if (b) {
