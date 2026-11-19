@@ -103,6 +103,22 @@
   .newsitem .ntags{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}
   .newsitem .ntag{font-size:9.5px;font-weight:700;padding:1px 6px;border-radius:4px;background:rgba(226,179,59,.16);color:#f0c26b}
   .newsitem.bigimp{background:rgba(226,179,59,.05)}
+  /* Lớp lọc thứ hai: AI gom tiêu đề thành vài "chuyện" kèm tác động */
+  .aitin{background:linear-gradient(180deg,rgba(79,140,255,.08),rgba(14,21,37,.55));border:1px solid #1e2b49;border-radius:12px;padding:11px 13px;margin:0 0 12px}
+  .aitinhead{display:flex;align-items:center;gap:9px;margin-bottom:9px;flex-wrap:wrap}
+  .aitintitle{font-size:11.5px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#8fb4ff}
+  .aitinupd{color:var(--muted);font-size:11px;margin-left:auto}
+  .aitinbody{display:grid;gap:7px}
+  .aitrow{display:grid;grid-template-columns:54px 108px 1fr;gap:10px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px 11px}
+  @media(max-width:760px){.aitrow{grid-template-columns:54px 1fr}}
+  .aimuc{font-size:9.5px;font-weight:800;text-align:center;padding:3px 0;border-radius:5px;letter-spacing:.4px;text-transform:uppercase}
+  .aimuc.cao{background:rgba(240,85,107,.18);color:#f0556b}
+  .aimuc.vua{background:rgba(226,179,59,.18);color:#e2b33b}
+  .aimuc.thap{background:rgba(126,141,176,.16);color:var(--muted)}
+  .ainhom{font-size:10.5px;font-weight:700;color:#8fb4ff;padding-top:2px}
+  .aichuyen{font-size:13px;font-weight:650;line-height:1.42}
+  .aitacdong{font-size:11.5px;color:var(--muted);line-height:1.45;margin-top:3px}
+  .aitinmsg{color:var(--muted);font-size:12px;padding:3px 2px;line-height:1.5}
   @keyframes flUp{0%{box-shadow:inset 0 0 0 1.5px rgba(38,194,129,.8);background:rgba(38,194,129,.22)}55%{background:rgba(38,194,129,.09)}100%{box-shadow:inset 0 0 0 0 rgba(38,194,129,0);background:transparent}}
   @keyframes flDn{0%{box-shadow:inset 0 0 0 1.5px rgba(240,85,107,.8);background:rgba(240,85,107,.22)}55%{background:rgba(240,85,107,.09)}100%{box-shadow:inset 0 0 0 0 rgba(240,85,107,0);background:transparent}}
   .wcard.fup{animation:flUp 1.1s cubic-bezier(.22,.8,.3,1)}
@@ -229,6 +245,14 @@
       <span class="src" id="newsUpd"></span>
       <button class="rfbtn" id="newsRefresh" style="margin-left:8px">↻ Làm mới</button></div>
     <div class="newsfilter" id="newsFilter"></div>
+    <div class="aitin">
+      <div class="aitinhead">
+        <span class="aitintitle">🧠 AI lọc tin · chuyện gì đang lay thị trường</span>
+        <span class="aitinupd" id="aiTinUpd"></span>
+        <button class="rfbtn" id="aiTinBtn">Đọc lại</button>
+      </div>
+      <div class="aitinbody" id="aiTinBody"><div class="aitinmsg">Đang chờ tin…</div></div>
+    </div>
     <div class="newsgrid">
       <div>
         <div class="newscolhead">📰 Tất cả tin</div>
@@ -239,7 +263,7 @@
         <div class="tablebox newswrap" id="newsImp"></div>
       </div>
     </div>
-    <div class="note">Nguồn RSS: CafeF · Vietstock · TNCK (tinnhanhchungkhoan: CK + Tài chính) · VnEconomy — tự làm mới 90s, khử trùng lặp. Cột phải tự lọc theo độ quan trọng (vĩ mô · lãi suất/Fed · KQKD · thương vụ · cảnh báo · biến động · hàng hoá · mã cổ phiếu) + ưu tiên tin nóng &lt;3h. Bấm tin mở bài gốc.</div>
+    <div class="note">Nguồn RSS: CafeF · Vietstock · TNCK (tinnhanhchungkhoan: CK + Tài chính) · VnEconomy — tự làm mới 90s, khử trùng lặp. Cột phải tự lọc theo độ quan trọng (vĩ mô · lãi suất/Fed · KQKD · thương vụ · cảnh báo · biến động · hàng hoá · mã cổ phiếu) + ưu tiên tin nóng &lt;3h. Bấm tin mở bài gốc. Khung 🧠 phía trên là bước lọc thứ hai: AI đọc hết tiêu đề, gom các tin cùng một chuyện làm một, rồi nói nhóm ngành nào hưởng lợi hay chịu thiệt — đọc lại mỗi 20 phút, bấm &ldquo;Đọc lại&rdquo; để làm mới ngay.</div>
   </div>
 
   <!-- GLOBAL MARKETS -->
@@ -664,6 +688,99 @@ function renderImp(){
     return `<a class="newsitem${imp.score>=5?' bigimp':''}" href="${r.link}" target="_blank" rel="noopener"><span class="ntime">${tm}</span><span class="nsrc" style="background:${r.src.color}">${r.src.name}</span><div><span class="ntitle">${escH(r.title)}</span><div class="ntags">${tags}</div></div></a>`;
   }).join('')||'<div class="note" style="padding:12px">Chưa có tin đáng chú ý.</div>';
 }
+/* ===== Lớp lọc THỨ HAI: AI đọc hết tiêu đề rồi gom thành vài chuyện =====
+   Lớp từ khoá ở trên nhanh và miễn phí nhưng chỉ biết đếm chữ: năm tiêu đề về
+   giá vàng thành năm dòng, và chữ "Trump" được chấm điểm ngang tin tăng lãi
+   suất. Lớp này gom lại thành chuyện và nói ai được ai mất.
+   Một lượt gọi model tốn hạn mức miễn phí, nên nhớ đệm 20 phút và chỉ chạy khi
+   tab đang mở — đừng để trang nằm nền cả ngày mà vẫn đốt lượt. */
+const AITIN_K='kk_aitin_v1', AITIN_TTL=20*60*1000;
+let _aiTinBusy=false;
+function aiTinKhoa(){try{return localStorage.getItem('ai_khoa_gemini')||'';}catch(e){return '';}}
+function aiTinNho(){try{return JSON.parse(localStorage.getItem(AITIN_K)||'null');}catch(e){return null;}}
+function veAiTin(ds,ghiChu){
+  const b=$i('aiTinBody'); if(!b)return;
+  if(!ds||!ds.length){b.innerHTML='<div class="aitinmsg">'+escH(ghiChu||'Chưa có chuyện nào đủ sức lay thị trường.')+'</div>';return;}
+  b.innerHTML=ds.map(x=>{
+    const m=/^cao$/i.test(x.muc)?'cao':/^v(ừ|u)a$/i.test(x.muc)?'vua':'thap';
+    return '<div class="aitrow"><div class="aimuc '+m+'">'+escH(x.muc)+'</div>'
+      +'<div class="ainhom">'+escH(x.nhom)+'</div><div>'
+      +'<div class="aichuyen">'+escH(x.chuyen)+'</div>'
+      +'<div class="aitacdong">'+escH(x.tacdong)+'</div></div></div>';
+  }).join('');
+}
+function docDongTin(txt){
+  const ds=[];
+  for(const l of String(txt||'').split('\n')){
+    const s=l.trim().replace(/^[-*•\d.)\s]+/,'');
+    if(!s||s.indexOf('|')<0)continue;
+    const p=s.split('|').map(x=>x.trim());
+    if(p.length<4)continue;
+    if(/^muc$/i.test(p[0]))continue;                       // model chép lại dòng mẫu
+    if(/^khong$/i.test(p[0]))return {ds:[],ghiChu:p[2]||''};
+    if(!p[2])continue;
+    ds.push({muc:p[0],nhom:p[1],chuyen:p[2],tacdong:p.slice(3).join(' · ')});
+    if(ds.length>=6)break;
+  }
+  return {ds,ghiChu:''};
+}
+async function locTinAI(ep){
+  if(_aiTinBusy)return;
+  const rows=newsItems.slice(0,45);
+  if(rows.length<5){veAiTin([],'Chưa đủ tin để đọc.');return;}
+  const cu=aiTinNho();
+  if(!ep&&cu&&Date.now()-cu.luc<AITIN_TTL){
+    veAiTin(cu.ds,cu.ghiChu);
+    $i('aiTinUpd').textContent='đọc lúc '+new Date(cu.luc).toLocaleTimeString('vi-VN');
+    return;
+  }
+  _aiTinBusy=true;
+  $i('aiTinUpd').textContent='⏳ đang đọc '+rows.length+' tiêu đề…';
+  $i('aiTinBtn').disabled=true;
+  try{
+    const dsTxt=rows.map(r=>{
+      const tm=r.t?new Date(r.t).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):'';
+      return '· '+tm+' ['+r.src.name+'] '+r.title;}).join('\n');
+    const hd={'Content-Type':'application/json'};
+    const k=aiTinKhoa(); if(k)hd['X-Ai-Key']=k;
+    const r=await fetch('/api/chat',{method:'POST',headers:hd,body:JSON.stringify({
+      kieu:'loctin',muc:'can',trang:'Bảng tin tài chính',boiCanh:dsTxt,
+      hoiDap:[{role:'user',content:'Lọc danh sách tiêu đề trên, trả về đúng định dạng đã quy định.'}]
+    })});
+    if(!r.ok||(r.headers.get('content-type')||'').indexOf('event-stream')<0){
+      let j=null;try{j=await r.json();}catch(e){}
+      veAiTin([],(j&&j.loi?j.loi:'Gọi AI lỗi '+r.status)
+        +(j&&j.canKhoa?' — mở ô Hỏi đáp AI ở góc phải, bấm 🔑 rồi dán khoá miễn phí.':''));
+      $i('aiTinUpd').textContent='';
+      return;
+    }
+    const rd=r.body.getReader(),dec=new TextDecoder();let dem='',ra='',loi=null;
+    for(;;){
+      const bb=await rd.read(); if(bb.done)break;
+      dem+=dec.decode(bb.value,{stream:true});
+      const khoi=dem.split('\n\n');dem=khoi.pop();
+      for(const kh of khoi)for(const l of kh.split('\n')){
+        if(l.indexOf('data:')!==0)continue;
+        let o=null;try{o=JSON.parse(l.slice(5).trim());}catch(e){continue;}
+        if(o.loi){loi=o.loi;continue;}
+        if(o.t)ra+=o.t;
+      }
+    }
+    const kq=docDongTin(ra);
+    if(!kq.ds.length&&!kq.ghiChu&&loi){veAiTin([],loi);$i('aiTinUpd').textContent='';return;}
+    veAiTin(kq.ds,kq.ghiChu);
+    const luc=Date.now();
+    $i('aiTinUpd').textContent='đọc lúc '+new Date(luc).toLocaleTimeString('vi-VN');
+    try{localStorage.setItem(AITIN_K,JSON.stringify({luc,ds:kq.ds,ghiChu:kq.ghiChu}));}catch(e){}
+  }catch(e){
+    veAiTin([],'Không gọi được AI: '+(e&&e.message||e));
+    $i('aiTinUpd').textContent='';
+  }finally{_aiTinBusy=false;$i('aiTinBtn').disabled=false;}
+}
+
+// Tab nằm nền thì đừng đốt lượt gọi model; mở lại sẽ tự đọc nếu hết hạn đệm.
+function thuLocTin(){ if(document.visibilityState!=='hidden')locTinAI(false); }
+
 async function fetchNews(){
   if(_newsBusy)return;_newsBusy=true;
   $i('newsUpd').textContent='⏳ đang tải tin…';
@@ -683,8 +800,10 @@ async function fetchNews(){
     if(uniq.length){newsItems=uniq.sort((a,b)=>b.t-a.t);renderNews();renderImp();$i('newsUpd').textContent='● '+new Date().toLocaleTimeString('vi-VN')+' · '+uniq.length+' tin (24h qua)';
       // dịch tiêu đề tin QUỐC TẾ sang tiếng Việt (nền, xong render lại)
       const intl=uniq.filter(x=>x.intl&&x.title&&!x.titleEn);
+      // Chờ dịch xong mới cho AI đọc, kẻo nó phải đoán nghĩa tiêu đề tiếng Anh
       if(intl.length)translateVI([...new Set(intl.map(x=>x.title))]).then(()=>{
-        intl.forEach(x=>{const vi=_trCache[x.title];if(vi&&vi!==x.title){x.titleEn=x.title;x.title=vi;}});renderNews();renderImp();});
+        intl.forEach(x=>{const vi=_trCache[x.title];if(vi&&vi!==x.title){x.titleEn=x.title;x.title=vi;}});renderNews();renderImp();thuLocTin();});
+      else thuLocTin();
     }
     else $i('newsUpd').textContent='⚠ chưa tải được tin (CORS/proxy) — bấm ↻';
   }finally{_newsBusy=false;}
@@ -711,6 +830,7 @@ function buildNewsFilter(){
 }
 buildNewsFilter();
 $i('newsRefresh').onclick=fetchNews;
+$i('aiTinBtn').onclick=()=>locTinAI(true);   // bấm tay thì đọc lại ngay, bỏ qua đệm
 
 // ===== REALTIME DNSE (MQTT over WSS) — tick từng giây thật =====
 const DNSE={token:null,investor:null,client:null,ref:{}};
