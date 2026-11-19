@@ -4,3 +4,6 @@ _nguon/
 
 # Du lieu quet ve, khong thuoc trang web
 du-lieu-aas/
+
+# Cau hinh hien thi cua VS Code, khong thuoc trang web
+.vscode/

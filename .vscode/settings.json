@@ -1,0 +1,28 @@
+{
+  // Chỉ đổi CÁCH HIỂN THỊ trong VS Code — file thật vẫn nằm nguyên chỗ cũ,
+  // vì link trang web, workflow GitHub và các file .bat đều trỏ theo đường dẫn gốc.
+
+  // Gom file phụ vào dưới trang chính của nó (bấm mũi tên ▸ để mở ra)
+  "explorer.fileNesting.enabled": true,
+  "explorer.fileNesting.expand": false,
+  "explorer.fileNesting.patterns": {
+    "index.html": "mobile.css, an-ghi-chu.js, tro-ly-ai.js, ai-boicanh-index.js, vercel.json, .vercelignore, .gitignore",
+    "radar-dong-tien.html": "lich-su-dnse.js, ai-boicanh-radar.js, MO-RADAR.bat, LAY-LICH-SU-DNSE.bat, chay-ngam.vbs, dnse-key.txt",
+    "phan-tich-co-ban.html": "ai-boicanh-coban.js, MO-BANG-GIA.bat",
+    "ban-tin.html": "quet-aas.js, phan-tich-aas.js, don-nguon.js, aas-*.json",
+    "valuation-terminal.html": "bao-cao-1trang.js, nen-ma.js, capnhat-bctc.js",
+    "loc-duckman.html": "RS Duck Man.afl"
+  },
+
+  // Ẩn hẳn đồ không thuộc website (thư viện, backup, file .skill, rác giải nén)
+  "files.exclude": {
+    "**/*.skill": true,
+    "financial-services-SKILL.md": true,
+    "financial-services-main": true,
+    "humanizer-main": true,
+    "_backup_original_skills": true,
+    "_extracted": true,
+    "_test_run": true,
+    "node_modules": true
+  }
+}
