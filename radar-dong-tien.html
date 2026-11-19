@@ -698,7 +698,9 @@ const SRC_DNSE=(function(){
   let ngayPhien=homNay();   // ngày mà số liệu đang nằm trong bộ nhớ thuộc về
   // nhận ngày để còn chốt được số liệu ngày cũ TRƯỚC khi dọn sang ngày mới
   const key=d=>'radar_dnsews_'+(d||homNay());
-  function save(d){try{localStorage.setItem(key(d),JSON.stringify(rows));}catch(e){}}   // cat() đã chặn trần rồi
+  // chỉ cất lệnh của đúng ngày đó — phiên cũ nạp lại bằng napNgay() nằm chung
+  // trong rows nhưng không được lẫn vào khoá của hôm nay
+  function save(d){try{const n=d||ngayPhien;localStorage.setItem(key(n),JSON.stringify(rows.filter(r=>vnDate(r.t)===n)));}catch(e){}}   // cat() đã chặn trần rồi
   function restore(){try{rows=JSON.parse(localStorage.getItem(key()))||[];}catch(e){rows=[];}}
 
   /* Các ĐOẠN đã nghe được. Nguồn tick không có lịch sử, nên bảng trống có thể
@@ -799,6 +801,29 @@ const SRC_DNSE=(function(){
       rows.sort((a,b)=>a.t-b.t);
       cat();
       coLichSu=true; nLichSu=them; save();
+      return them;
+    }catch(e){ return false; }
+  }
+
+  // Nạp MỘT PHIÊN CŨ để chọn lại ở ô ngày. Trước đây ô ngày gọi napNgay() mà
+  // hàm này chưa từng được viết → chọn phiên cũ là văng lỗi, đứng mãi ở "⏳".
+  async function napNgay(d){
+    try{
+      const r=await fetch("http://127.0.0.1:8787/lenh?ngay="+d+"&min="+KEEP_MIN,
+        {cache:"no-store",signal:AbortSignal.timeout(180000)});
+      if(!r.ok)return false;
+      const j=await r.json();
+      // trình trợ giúp bản cũ lờ ?ngay= và trả phiên hôm nay — không nhận
+      if(!j||!Array.isArray(j.lenh)||j.ngay!==d)return false;
+      const co=new Set(rows.map(x=>x.t+"|"+x.tk+"|"+x.vol+"|"+x.val));
+      let them=0;
+      for(const x of j.lenh){
+        if(vnDate(x.t)!==d)continue;
+        const k=x.t+"|"+x.tk+"|"+x.vol+"|"+x.val;
+        if(co.has(k))continue;
+        co.add(k); rows.push(x); them++;
+      }
+      rows.sort((a,b)=>a.t-b.t);
       return them;
     }catch(e){ return false; }
   }
@@ -926,7 +951,7 @@ const SRC_DNSE=(function(){
       soMa:Object.keys(maCo).length,coKhoaTay:!!khoaTay(),coLichSu,nLichSu,
       soLuong:luong.length,luongOk:luong.filter(l=>l.ok).length,maTheo:maDangTheo(),
       doan:tomDoan()};},
-    napLichSu,
+    napLichSu, napNgay,
     // Đối soát NGAY TRONG LUỒNG: mỗi tick mang sẵn totalVolumeTraded (khối lượng
     // luỹ kế chính thức của mã đó). Cộng dồn KL tick nhận được từ lúc nối rồi so
     // với mức tăng của số luỹ kế — khớp nghĩa là không sót lệnh nào.
@@ -1432,7 +1457,7 @@ $('selDay').onchange=async()=>{
   if(SOURCE===SRC_DNSE&&!SOURCE.days().includes(d)){
     $('stat').textContent='⏳ đang lấy phiên '+dmy(d)+'… (quét cả rổ nên mất vài chục giây)';
     const n=await SRC_DNSE.napNgay(d);
-    if(n===false)$('stat').textContent='⚠ không lấy được phiên '+dmy(d)+' — cần mở radar ở http://127.0.0.1:8787 và để cửa sổ trợ giúp chạy';
+    if(n===false)$('stat').textContent='⚠ không lấy được phiên '+dmy(d)+' — cần mở radar ở http://127.0.0.1:8787 và để cửa sổ trợ giúp chạy (nếu đang chạy rồi thì tắt cửa sổ node, mở lại MO-RADAR.bat cho nó nạp bản mới)';
     else fillDays(d);
   }
   render();
@@ -1517,6 +1542,9 @@ const LSLON=(function(){
       if(!r.ok)return {loi:'trình trợ giúp trả lỗi '+r.status};
       const j=await r.json();
       if(!j||!Array.isArray(j.lenh))return {loi:'dữ liệu không hợp lệ'};
+      // Trình trợ giúp bản cũ (chạy từ trước khi có ?ngay=) lờ tham số và trả
+      // phiên HÔM NAY — không chặn thì lệnh hôm nay bị cất nhầm vào phiên cũ.
+      if(j.ngay!==d)return {loi:'trình trợ giúp đang chạy bản cũ (trả phiên '+dmy(j.ngay)+') — tắt cửa sổ node rồi mở lại MO-RADAR.bat'};
       if(!j.lenh.length)return {loi:'phiên '+dmy(d)+' không có lệnh lớn nào'};
       const theoMa={};
       for(const x of j.lenh){
