@@ -110,7 +110,10 @@
   .aitinupd{color:var(--muted);font-size:11px;margin-left:auto}
   .aitinbody{display:grid;gap:7px}
   .aitrow{display:grid;grid-template-columns:54px 108px 1fr;gap:10px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px 11px}
-  @media(max-width:760px){.aitrow{grid-template-columns:54px 1fr}}
+  /* Điện thoại: mức + nhóm chung một hàng, nội dung xuống hàng dưới chiếm trọn
+     bề ngang. Trước đây ô nội dung rớt vào cột 54px — đo 04/12: rộng 54px,
+     cao 336px, chữ dựng đứng thành cột. */
+  @media(max-width:760px){.aitrow{grid-template-columns:auto 1fr;gap:6px 9px}.aitrow .aimuc{padding:3px 8px}.aitrow>div:last-child{grid-column:1/-1;min-width:0}}
   .aimuc{font-size:9.5px;font-weight:800;text-align:center;padding:3px 0;border-radius:5px;letter-spacing:.4px;text-transform:uppercase}
   .aimuc.cao{background:rgba(240,85,107,.18);color:#f0556b}
   .aimuc.vua{background:rgba(226,179,59,.18);color:#e2b33b}
@@ -694,8 +697,25 @@ function renderImp(){
    suất. Lớp này gom lại thành chuyện và nói ai được ai mất.
    Một lượt gọi model tốn hạn mức miễn phí, nên nhớ đệm 20 phút và chỉ chạy khi
    tab đang mở — đừng để trang nằm nền cả ngày mà vẫn đốt lượt. */
-const AITIN_K='kk_aitin_v1', AITIN_TTL=20*60*1000;
-let _aiTinBusy=false;
+const AITIN_K='kk_aitin_v2', AITIN_TTL=20*60*1000;   // v2: bỏ đệm "chưa có tin" đọc sai từ bản cũ
+let _aiTinBusy=false, _aiTinLoiLuc=0;
+/* Chọn tiêu đề gửi cho AI. Trước đây lấy 45 tin MỚI NHẤT — ban đêm báo VN
+   nghỉ còn CNBC/MarketWatch ra dồn dập, nên đo 04/12 lúc 00:25: 24h có 151 tin
+   VN mà 45 tin gửi đi chỉ có 21 tin VN lặt vặt buổi tối + 24 tin Mỹ; chuyện
+   lớn ban ngày (NHNN bơm 152.000 tỷ, VN-Index mất 20 điểm) bị cắt mất → AI trả
+   "chưa có tin nào đủ sức lay thị trường". Giờ chọn theo độ quan trọng trước,
+   độ mới sau, và giới hạn riêng phần tin quốc tế. */
+function chonTinChoAI(){
+  const diem=r=>importance(r).score;
+  const xep=ds=>ds.slice().sort((a,b)=>(diem(b)-diem(a))||(b.t-a.t));
+  const vn=xep(newsItems.filter(r=>!r.intl)).slice(0,36);
+  const qt=xep(newsItems.filter(r=>r.intl)).slice(0,10);
+  // Gửi theo thứ tự QUAN TRỌNG, không theo giờ: model nhẹ đọc thấy đầu danh
+  // sách toàn tin lặt vặt nửa đêm là dễ kết luận "chẳng có gì" (đo 04/12).
+  return xep(vn.concat(qt));
+}
+const ngayGio=t=>{const d=new Date(t),p=n=>String(n).padStart(2,'0');
+  return p(d.getDate())+'/'+p(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes());};
 function aiTinKhoa(){try{return localStorage.getItem('ai_khoa_gemini')||'';}catch(e){return '';}}
 function aiTinNho(){try{return JSON.parse(localStorage.getItem(AITIN_K)||'null');}catch(e){return null;}}
 function veAiTin(ds,ghiChu){
@@ -726,7 +746,10 @@ function docDongTin(txt){
 }
 async function locTinAI(ep){
   if(_aiTinBusy)return;
-  const rows=newsItems.slice(0,45);
+  // Vừa lỗi (thường là hết hạn mức miễn phí) thì đừng để vòng làm mới tin 90s
+  // gọi lại liên tục — vừa đốt lượt vừa làm ô nhấp nháy lỗi. Bấm tay thì vẫn gọi.
+  if(!ep&&Date.now()-_aiTinLoiLuc<5*60*1000)return;
+  const rows=chonTinChoAI();
   if(rows.length<5){veAiTin([],'Chưa đủ tin để đọc.');return;}
   const cu=aiTinNho();
   if(!ep&&cu&&Date.now()-cu.luc<AITIN_TTL){
@@ -738,9 +761,10 @@ async function locTinAI(ep){
   $i('aiTinUpd').textContent='⏳ đang đọc '+rows.length+' tiêu đề…';
   $i('aiTinBtn').disabled=true;
   try{
-    const dsTxt=rows.map(r=>{
-      const tm=r.t?new Date(r.t).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):'';
-      return '· '+tm+' ['+r.src.name+'] '+r.title;}).join('\n');
+    // Ngày giờ để CUỐI dòng, có cả ngày. Trước đây ghi "00:18" ở đầu dòng, sau
+    // nửa đêm trộn với "15:20" chiều hôm trước → model hiểu sai mốc, trả "chưa
+    // có tin" 3/3 lần (đo 04/12 00:30). Cách này đo 6/6 lần ra đúng.
+    const dsTxt=rows.map(r=>'· ['+r.src.name+'] '+r.title+(r.t?' ('+ngayGio(r.t)+')':'')).join('\n');
     const hd={'Content-Type':'application/json'};
     const k=aiTinKhoa(); if(k)hd['X-Ai-Key']=k;
     const r=await fetch('/api/chat',{method:'POST',headers:hd,body:JSON.stringify({
@@ -751,7 +775,7 @@ async function locTinAI(ep){
       let j=null;try{j=await r.json();}catch(e){}
       veAiTin([],(j&&j.loi?j.loi:'Gọi AI lỗi '+r.status)
         +(j&&j.canKhoa?' — mở ô Hỏi đáp AI ở góc phải, bấm 🔑 rồi dán khoá miễn phí.':''));
-      $i('aiTinUpd').textContent='';
+      $i('aiTinUpd').textContent=''; _aiTinLoiLuc=Date.now();
       return;
     }
     const rd=r.body.getReader(),dec=new TextDecoder();let dem='',ra='',loi=null;
@@ -767,14 +791,19 @@ async function locTinAI(ep){
       }
     }
     const kq=docDongTin(ra);
-    if(!kq.ds.length&&!kq.ghiChu&&loi){veAiTin([],loi);$i('aiTinUpd').textContent='';return;}
+    if(!kq.ds.length&&!kq.ghiChu){
+      // không lỗi mà cũng không ra dòng nào đúng định dạng → đừng nói "chưa có tin"
+      veAiTin([],loi||'AI trả lời sai định dạng — bấm Đọc lại.');
+      $i('aiTinUpd').textContent=''; _aiTinLoiLuc=Date.now(); return;
+    }
+    _aiTinLoiLuc=0;
     veAiTin(kq.ds,kq.ghiChu);
     const luc=Date.now();
     $i('aiTinUpd').textContent='đọc lúc '+new Date(luc).toLocaleTimeString('vi-VN');
     try{localStorage.setItem(AITIN_K,JSON.stringify({luc,ds:kq.ds,ghiChu:kq.ghiChu}));}catch(e){}
   }catch(e){
     veAiTin([],'Không gọi được AI: '+(e&&e.message||e));
-    $i('aiTinUpd').textContent='';
+    $i('aiTinUpd').textContent=''; _aiTinLoiLuc=Date.now();
   }finally{_aiTinBusy=false;$i('aiTinBtn').disabled=false;}
 }
 
