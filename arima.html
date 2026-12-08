@@ -196,6 +196,10 @@ function cauDai(r){
   const t=r.bt.h.t95;
   return `Vùng 95% chứa đúng giá thật ${pt(t,0)} số lần thử.`+(t<0.9?' Thấp hơn mức 95% đáng lẽ phải đạt, nên dao động thật có thể rộng hơn vùng này.':'');
 }
+function cauBienDong(r){
+  const {nay,tb}=r.garch,t=nay/tb-1;
+  return `Biến động hiện tại khoảng ${pt(nay)} mỗi phiên, `+(Math.abs(t)<.1?`ngang mức trung bình ${pt(tb)} của cả giai đoạn.`:`${t>0?'cao':'thấp'} hơn mức trung bình ${pt(tb)} của cả giai đoạn, nên vùng dao động những phiên đầu ${t>0?'rộng ra':'hẹp lại'}.`);
+}
 
 /* ── biểu đồ chính ── */
 function veGia(el){
@@ -263,7 +267,7 @@ function banGuiKhach(){
     `Dữ liệu: giá đóng cửa đã điều chỉnh từ ${dmy(ng[0])} đến ${dmy(ng[ng.length-1])}, gồm ${so(r.n,0)} phiên. Giá phiên cuối: ${gia(r.cuoi,tk)}${dv}.`,'',
     `Phương pháp: mô hình ${tenMH(r)}, ${mh}.`,'','Dự báo và vùng dao động 95%:',
     ...moc(r.h).map(k=>{const f=r.dubao[k-1];return `Phiên thứ ${k} (dự kiến ${dm(toi[k-1])}): ${gia(f.giua,tk)}${dv}, dao động từ ${gia(f.l95,tk)} đến ${gia(f.u95,tk)}${dv}`;}),'',
-    `Mức độ tin cậy: ${cauTinCay(r)} ${cauDai(r)}`+(r.dat?'':' Mô hình chưa đạt kiểm tra phần dư, nên độ tin cậy thấp.'),'',
+    `Mức độ tin cậy: ${cauTinCay(r)} ${cauBienDong(r)} ${cauDai(r)}`+(r.dat?'':' Mô hình chưa đạt kiểm tra phần dư, nên độ tin cậy thấp.'),'',
     'Giới hạn: mô hình chỉ dựa trên giá quá khứ, không tính đến tin tức, chính sách hay kết quả kinh doanh. Đây là thông tin tham khảo, không phải khuyến nghị mua bán.'].join('\n');
 }
 
@@ -276,7 +280,8 @@ function bangKyThuat(){
   return `<div class="kt"><div class="cuon"><h3>Kiểm định</h3><table class="kd"><thead><tr><th>Kiểm định</th><th>Giá trị p</th><th>Kết luận</th></tr></thead><tbody>
     ${r.kd.map(m=>`<tr><td>${m.d?'Lợi suất (sai phân 1)':'Log giá'}: ADF / KPSS</td><td>${pv(m.adf.p)} / ${m.kpss.p>=.1?'≥ 0,1':m.kpss.p<=.01?'≤ 0,01':so(m.kpss.p,3)}</td><td>${DK[m.kl]}${m.d===r.d?`. Chọn d = ${r.d}`:''}</td></tr>`).join('')}
     <tr><td>Ljung–Box, trễ 10 / 20</td><td>${pv(r.lb10.p)} / ${pv(r.lb20.p)}</td><td><span class="nhan ${r.dat?'tot':'xau'}">${r.dat?'✓ Phần dư không tự tương quan':'! Phần dư còn tự tương quan'}</span></td></tr>
-    <tr><td>ARCH-LM, trễ 10</td><td>${pv(r.arch.p)}</td><td>${r.arch.p<.05?'Biến động lúc mạnh lúc yếu. Vùng dao động ở đây dùng mức trung bình 5 năm; muốn bám biến động hiện tại cần thêm GARCH.':'Biến động ổn định'}</td></tr>
+    <tr><td>ARCH-LM, trễ 10</td><td>${pv(r.arch.p)}</td><td>${r.arch.p<.05?'Biến động lúc mạnh lúc yếu, GARCH có tác dụng':'Biến động ổn định'}</td></tr>
+    <tr><td>GARCH(1,1): α / β</td><td>${so(r.garch.al,3)} / ${so(r.garch.be,3)}</td><td>Chiếm một nửa vùng dao động tới phiên 5, giảm dần về 0 ở phiên 20. Khi thử lại, vùng 95% trúng ${pt(r.bt.h.t95,0)}; không có GARCH thì trúng ${pt(r.bt.h.cu95,0)}.</td></tr>
     <tr><td>Jarque–Bera (độ nhọn ${so(r.jb.nhon,1)})</td><td>${pv(r.jb.p)}</td><td>${r.jb.p<.05?'Đuôi dày hơn phân phối chuẩn: cú sốc lớn xảy ra nhiều hơn mức mô hình giả định':'Gần phân phối chuẩn'}</td></tr>
     <tr><td>Phiên biến động từ 6,5% trở lên</td><td>${tran}</td><td>${chuoi>1?'Dài nhất '+chuoi+' phiên liên tiếp cùng chiều':'Không có chuỗi liên tiếp cùng chiều'}</td></tr></tbody></table>
     ${r.heSo.length?`<h3 style="margin-top:16px">Hệ số</h3><table><thead><tr><th>Hệ số</th><th>Ước lượng</th><th>Sai số chuẩn</th><th>Giá trị p</th></tr></thead><tbody>${r.heSo.map(k=>`<tr><td>${k.ten}</td><td>${so(k.v,4)}</td><td>${so(k.se,4)}</td><td>${pv(k.p)}</td></tr>`).join('')}</tbody></table><p class="tt" style="margin-top:6px">Nghiệm nhỏ nhất: ${ng.map(x=>x[0]+' '+so(x[1],3)).join(', ')} (phải lớn hơn 1${ng.some(x=>x[1]<1.02)?'; có nghiệm sát 1 nên hệ số kém ổn định':''}).</p>`:'<p class="tt" style="margin-top:12px">Mô hình này là bước ngẫu nhiên, không có hệ số nào.</p>'}</div>
@@ -292,7 +297,7 @@ function veChiTiet(){
     <div class="o"><b>${gia(r.cuoi,tk)}</b><span>Đóng cửa ${dmy(ng[ng.length-1])}</span></div>
     <div class="o"><b>${gia(f.giua,tk)} (${ptDau(f.giua/r.cuoi-1)})</b><span>Dự báo sau ${r.h} phiên</span></div>
     <div class="o"><b>${gia(f.l95,tk)} – ${gia(f.u95,tk)}</b><span>Vùng dao động 95% (${ptDau(f.l95/r.cuoi-1)} đến ${ptDau(f.u95/r.cuoi-1)})</span></div></div>
-    <div class="kl"><p>${nhanKQ(r.bt.h.kq)} &nbsp;${cauTinCay(r)}</p><p>${cauDai(r)}</p>${r.dat?'':'<p class="loi">Không mô hình nào trong 16 mô hình đã thử qua được kiểm tra phần dư. Xem số của mã này với độ tin cậy thấp.</p>'}${cat?`<p class="loi">Đã bỏ dữ liệu trước ${dmy(cat.ngay)} vì hôm đó giá nhảy ${ptDau(cat.tl,0)}, có thể do chia tách mà nguồn chưa điều chỉnh. Còn ${so(r.n,0)} phiên.</p>`:r.n<1200?`<p class="loi">Mã này chỉ có ${so(r.n,0)} phiên dữ liệu, chưa đủ 5 năm.</p>`:''}</div></section>
+    <div class="kl"><p>${nhanKQ(r.bt.h.kq)} &nbsp;${cauTinCay(r)}</p><p>${cauBienDong(r)} ${cauDai(r)}</p>${r.dat?'':'<p class="loi">Không mô hình nào trong 16 mô hình đã thử qua được kiểm tra phần dư. Xem số của mã này với độ tin cậy thấp.</p>'}${cat?`<p class="loi">Đã bỏ dữ liệu trước ${dmy(cat.ngay)} vì hôm đó giá nhảy ${ptDau(cat.tl,0)}, có thể do chia tách mà nguồn chưa điều chỉnh. Còn ${so(r.n,0)} phiên.</p>`:r.n<1200?`<p class="loi">Mã này chỉ có ${so(r.n,0)} phiên dữ liệu, chưa đủ 5 năm.</p>`:''}</div></section>
   <section class="the"><h2 id="tenBd"></h2><div class="chu"><span><i style="width:7px;height:13px;background:var(--up)"></i>Nến tăng</span><span><i style="width:7px;height:13px;background:var(--dn)"></i>Nến giảm</span><span><i style="width:18px;height:3px;background:var(--db)"></i>Dự báo</span><span><i style="width:14px;height:11px;background:var(--db);opacity:.5"></i>Vùng 80%</span><span><i style="width:14px;height:11px;background:var(--db);opacity:.22"></i>Vùng 95%</span></div><div class="bd" id="bdGia"></div></section>
   <div class="hai"><section class="the"><h2>Dự báo từng mốc (${dv})</h2><div class="cuon"><table><thead><tr><th>Phiên</th><th>Dự báo</th><th>Vùng 80%</th><th>Vùng 95%</th></tr></thead><tbody>${moc(r.h).map(k=>{const q=r.dubao[k-1];return `<tr><td>T+${k} <span class="mo">${dm(toi[k-1])}</span></td><td><b>${gia(q.giua,tk)}</b></td><td>${gia(q.l80,tk)} – ${gia(q.u80,tk)}</td><td>${gia(q.l95,tk)} – ${gia(q.u95,tk)}</td></tr>`;}).join('')}</tbody></table></div><p class="tt" style="margin-top:8px">Ngày dự kiến chỉ bỏ thứ bảy và chủ nhật, chưa trừ ngày nghỉ lễ.</p></section>
   <section class="the"><h2>Thử lại trên ${r.bt.nT} phiên gần nhất</h2><div class="cuon"><table><thead><tr><th>Tầm</th><th>RMSE mô hình</th><th>RMSE giữ nguyên</th><th>Tỷ lệ</th><th>MAE hai cách</th><th>Đúng hướng</th><th>Trúng vùng 80 / 95%</th><th>Kết quả</th></tr></thead><tbody>${bt(r.bt.mot,'1 phiên')}${bt(r.bt.h,r.h+' phiên')}</tbody></table></div><p class="tt" style="margin-top:8px">Sai số tính theo % giá, so với cách đoán giá giữ nguyên. Tỷ lệ dưới 1 nghĩa là mô hình sai ít hơn. Chỉ ghi Thắng hoặc Thua khi chênh lệch có ý nghĩa thống kê 5% (Diebold–Mariano). Mô hình dùng để thử là ARIMA(${r.bt.p},${r.bt.d},${r.bt.q}), chọn chỉ từ dữ liệu trước đoạn thử.</p></section></div>
@@ -316,7 +321,7 @@ async function duBao(tk){
 }
 
 /* ── bảng nhiều mã ── */
-const K_NHO='kk_arima_bang_v1';let nho={},dot=0,thoBang=[],sapXep='ma',chieu=1,phienMoi=null;
+const K_NHO='kk_arima_bang_v2';let nho={},dot=0,thoBang=[],sapXep='ma',chieu=1,phienMoi=null;
 try{nho=JSON.parse(localStorage.getItem(K_NHO))||{};}catch(e){}
 const dsRo=()=>[...new Set(RO==='wl'?watchlist():RO==='vn30'?VN30:UNI)];
 const lay=tk=>{const x=nho[H+'|'+tk];return x&&(!phienMoi||x.phien===phienMoi)?x:null;};

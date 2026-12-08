@@ -363,11 +363,59 @@
 
   /* ───────── dự báo ───────── */
   // độ lệch chuẩn dự báo 1..h bước của chuỗi GỐC (đã cộng dồn d lần)
-  function doLech(m, d, s2, h) {
+  function heSoCong(m, d, h) {
     let psi = [1];
     for (let j = 1; j < h; j++) { let v = m.th[j - 1] || 0; for (let i = 0; i < m.p && i < j; i++) v += m.phi[i] * psi[j - 1 - i]; psi.push(v); }
     for (let k = 0; k < d; k++) { let c = 0; psi = psi.map(v => (c += v)); }
-    let s = 0; return psi.map(v => Math.sqrt(s2 * (s += v * v)));
+    return psi;
+  }
+  const doLech = (m, d, s2, h) => { let s = 0; return heSoCong(m, d, h).map(v => Math.sqrt(s2 * (s += v * v))); };
+
+  /* GARCH(1,1) trên phần dư: phương sai phiên sau = om + al·(sốc phiên này)² + be·(phương sai phiên này).
+     Ước lượng hợp lý cực đại, tối ưu bằng Nelder–Mead trên tham số đã đổi biến để luôn al + be < 1. */
+  function garch(e) {
+    const n = e.length, v0 = tb(e.map(x => x * x)), u = Float64Array.from(e, x => x * x / v0), lg = x => 1 / (1 + Math.exp(-x));
+    const ts = x => { const b = 0.9995 * lg(x[0]), al = b * lg(x[1]); return { al, be: b - al, om: Math.exp(x[2]) * (1 - b) }; };
+    const f = x => {
+      const { al, be, om } = ts(x); let h = 1, s = 0;
+      for (let t = 0; t < n; t++) { if (t) h = om + al * u[t - 1] + be * h; s += Math.log(h) + u[t] / h; }
+      return isFinite(s) ? s / 2 : 1e10;
+    };
+    const diem = x => ({ x, f: f(x) }); let tot = null;
+    for (const x0 of [[3, -2, 0], [1, -1, 0], [5, -3, 0]]) {
+      let S = [x0, ...x0.map((_, i) => x0.map((v, j) => i === j ? v + 0.5 : v))].map(diem);
+      for (let it = 0; it < 400; it++) {
+        S.sort((a, b) => a.f - b.f); if (S[3].f - S[0].f < 1e-8) break;
+        const c = x0.map((_, j) => (S[0].x[j] + S[1].x[j] + S[2].x[j]) / 3), di = k => diem(c.map((v, j) => v + k * (S[3].x[j] - v))), r = di(-1);
+        if (r.f < S[0].f) { const g = di(-2); S[3] = g.f < r.f ? g : r; }
+        else if (r.f < S[2].f) S[3] = r;
+        else {
+          const k = di(r.f < S[3].f ? -0.5 : 0.5);
+          if (k.f < Math.min(r.f, S[3].f)) S[3] = k; else S = S.map((p, i) => i ? diem(p.x.map((v, j) => (v + S[0].x[j]) / 2)) : p);
+        }
+      }
+      S.sort((a, b) => a.f - b.f); if (!tot || S[0].f < tot.f) tot = S[0];
+    }
+    const t = ts(tot.x); return { al: t.al, be: t.be, om: t.om * v0, v0 };
+  }
+  // phương sai có điều kiện: phần tử t là dự báo cho phiên t khi đã biết tới t-1
+  function chuoiPhuongSai(g, e) { const h = [g.v0]; for (let t = 1; t <= e.length; t++) h.push(g.om + g.al * e[t - 1] ** 2 + g.be * h[t - 1]); return h; }
+
+  /* Độ lệch chuẩn dùng để vẽ vùng: TRỘN mức cố định (trung bình dài hạn) với GARCH.
+     Đo 08/12/2026 trên 214 mã, hai năm liên tiếp: GARCH thuần hơn rõ ở năm gần nhất
+     nhưng kém ở năm trước, vì lúc yên nó thu vùng quá hẹp rồi dính cú sốc. Trộn đều
+     thì tầm 5 phiên hơn mức cố định ở CẢ HAI năm; tầm 20 phiên thì không chắc hơn.
+     Nên: trọng số GARCH 1/2 tới phiên 5, giảm dần về 0 ở phiên 20. */
+  const trongSo = b => b <= 5 ? 0.5 : Math.max(0, 0.5 * (20 - b) / 15);
+  function doLechTron(psi, s2, g, h1) {
+    const bg = g.al + g.be, vb = g.om / (1 - bg), o = []; let tong = 0, truoc = 0;
+    for (let b = 1; b <= psi.length; b++) {
+      tong += psi[b - 1] ** 2; let v = 0, mu = 1;
+      for (let j = 0; j < b; j++) { v += psi[b - 1 - j] ** 2 * (vb + mu * (h1 - vb)); mu *= bg; }
+      const w = trongSo(b); truoc = Math.max(truoc, w * v + (1 - w) * s2 * tong);   // càng xa không được hẹp lại
+      o.push(Math.sqrt(truoc));
+    }
+    return o;
   }
   // đường dự báo từ trạng thái a (sau phiên cuối đã biết), y = chuỗi gốc tới phiên đó
   function duongDuBao(a, ph, mu, d, y1, y2, h) {
@@ -398,21 +446,25 @@
   function backtest(y, h) {
     const n = y.length, nT = Math.max(60, Math.floor(n * 0.2)), hoc = y.slice(0, n - nT);
     const { d } = chonD(hoc), coMu = d === 0, wh = saiPhanD(hoc, d), m = chonBac(wh, coMu).chon;
-    const s2 = loc(wh.map(v => v - m.mu), m.phi, m.th).s2, sd = doLech(m, d, s2, h);
+    const s2 = loc(wh.map(v => v - m.mu), m.phi, m.th).s2, sdCu = doLech(m, d, s2, h), psi = heSoCong(m, d, h);
     const L = loc(saiPhanD(y, d).map(v => v - m.mu), m.phi, m.th, true);
+    const g = garch(L.e.slice(0, wh.length)), hs = chuoiPhuongSai(g, L.e);   // GARCH cũng chỉ học từ đoạn học
     const do_ = b => {                         // đo ở tầm b bước
-      const em = [], en = []; let dung = 0, coHuong = 0, t80 = 0, t95 = 0;
+      const em = [], en = [], pb = psi.slice(0, b), wk = [0, 0]; let dung = 0, coHuong = 0, t80 = 0, t95 = 0, cu95 = 0;
       for (let t = n - nT - 1; t + b < n; t++) {
         const fc = duongDuBao(L.st[t + 1 - d], L.ph, m.mu, d, y[t], y[t - 1], b)[b - 1], that = y[t + b], e = that - fc;
         em.push(e); en.push(that - y[t]);
-        if (Math.abs(e) <= Z80 * sd[b - 1]) t80++; if (Math.abs(e) <= Z95 * sd[b - 1]) t95++;
+        const sd = doLechTron(pb, s2, g, hs[t + 1 - d])[b - 1], ae = Math.abs(e);
+        if (ae <= Z80 * sd) t80++; if (ae <= Z95 * sd) t95++; if (ae <= Z95 * sdCu[b - 1]) cu95++;
+        // điểm Winkler: bề rộng vùng + tiền phạt khi giá lọt ra ngoài, thấp là tốt
+        [sd, sdCu[b - 1]].forEach((x, i) => { wk[i] += 2 * Z95 * x + 40 * Math.max(0, ae - Z95 * x); });
         const hm = fc - y[t], ht = that - y[t];
         if (Math.abs(hm) > 1e-9 && Math.abs(ht) > 1e-9) { coHuong++; if (hm * ht > 0) dung++; }
       }
       const rm = a => Math.sqrt(tb(a.map(v => v * v))), ma = a => tb(a.map(Math.abs)), k = em.length;
       const ty = rm(em) / rm(en), dm = dieboldMariano(em, en, b);
       const trung = d === 1 && !m.p && !m.q;
-      return { buoc: b, n: k, rmse: rm(em), rmse0: rm(en), mae: ma(em), mae0: ma(en), ty, dm: trung ? null : dm, huong: coHuong ? dung / coHuong : null, t80: t80 / k, t95: t95 / k,
+      return { buoc: b, n: k, rmse: rm(em), rmse0: rm(en), mae: ma(em), mae0: ma(en), ty, dm: trung ? null : dm, huong: coHuong ? dung / coHuong : null, t80: t80 / k, t95: t95 / k, cu95: cu95 / k, wk: wk.map(x => x / k),
         kq: trung ? 'trung' : dm && dm.p < 0.05 ? (ty < 1 ? 'thang' : 'thua') : 'ngang' };
     };
     return { nT, d, p: m.p, q: m.q, mot: do_(1), h: do_(h) };
@@ -425,11 +477,13 @@
     let dung = 0; for (let i = n - 250; i < n; i++) if (i > 0 && gia[i] === gia[i - 1]) dung++;
     if (dung > 125) throw new Error('giá đứng yên ' + dung + '/250 phiên gần nhất, thanh khoản quá thấp để mô hình hoá');
     const kd = chonD(y), d = kd.d, coMu = d === 0, w = saiPhanD(y, d);
-    const cb = chonBac(w, coMu), m = cb.chon, L = loc(w.map(v => v - m.mu), m.phi, m.th, true), sd = doLech(m, d, L.s2, h);
+    const cb = chonBac(w, coMu), m = cb.chon, L = loc(w.map(v => v - m.mu), m.phi, m.th, true);
+    const g = garch(L.e), h1 = chuoiPhuongSai(g, L.e)[L.e.length], sd = doLechTron(heSoCong(m, d, h), L.s2, g, h1);
     const diem = duongDuBao(L.st[w.length], L.ph, m.mu, d, y[n - 1], y[n - 2], h);
     const dubao = diem.map((v, i) => ({ b: i + 1, giua: Math.exp(v), l80: Math.exp(v - Z80 * sd[i]), u80: Math.exp(v + Z80 * sd[i]), l95: Math.exp(v - Z95 * sd[i]), u95: Math.exp(v + Z95 * sd[i]) }));
     const r = { n, h, d, p: m.p, q: m.q, coMu, aic: m.aic, bic: m.bic, s2: L.s2, dat: m.dat, doi: cb.doi, lb10: m.lb10, lb20: m.lb20,
-      jb: jarqueBera(L.e), arch: archLM(L.e, 10), kd: kd.muc, dubao, bt: backtest(y, h), cuoi: gia[n - 1] };
+      jb: jarqueBera(L.e), arch: archLM(L.e, 10), kd: kd.muc, dubao, bt: backtest(y, h), cuoi: gia[n - 1],
+      garch: { al: g.al, be: g.be, nay: Math.sqrt(h1), tb: Math.sqrt(L.s2) } };
     if (!gon) {
       r.heSo = saiSoChuan(w, m, coMu);
       r.nghiemAR = nghiemNhoNhat(m.phi); r.nghiemMA = nghiemNhoNhat(m.th.map(v => -v));
@@ -440,7 +494,7 @@
     return r;
   }
 
-  const API = { phanTich, adf, kpss, chonD, chonBac, loc, saiSoChuan, ljungBox, jarqueBera, archLM, acf, pacf, saiPhan, doLech, duongDuBao, backtest, nghiemNhoNhat };
+  const API = { phanTich, adf, kpss, chonD, chonBac, loc, saiSoChuan, ljungBox, jarqueBera, archLM, acf, pacf, saiPhan, doLech, duongDuBao, backtest, nghiemNhoNhat, garch, chuoiPhuongSai };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else goc.ARIMA = API;
 
