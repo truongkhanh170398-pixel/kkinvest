@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>KKINVEST · Dự báo ARIMA từng cổ phiếu</title>
+<style>
+  :root{--bg:#080b13;--card:#0e1525;--card2:#141d31;--line:#1c2740;--txt:#e8edf7;--muted:#8c9abb;--accent:#e2b33b;--accent2:#4f8cff;--up:#26c281;--dn:#f0556b;--gia:#4f8cff;--db:#b9791a}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:radial-gradient(1200px 700px at 50% -260px,#0c1730,#080b13);color:var(--txt);font-family:"Segoe UI",system-ui,Roboto,Arial,sans-serif;line-height:1.45;padding:0 0 70px}
+  .wrap{max-width:1500px;margin:0 auto;padding:0 16px}
+  .navsheets{display:flex;gap:8px;padding:11px 0 0;flex-wrap:wrap}
+  .ns{text-decoration:none;font-size:13px;font-weight:700;padding:7px 14px;border-radius:9px;border:1px solid var(--line);color:var(--muted);background:var(--card)}
+  .ns.active{background:var(--accent);color:#04140c;border-color:var(--accent)}.ns:hover{border-color:var(--accent2)}
+  header{padding:16px 0 14px;border-bottom:1px solid var(--line);margin-bottom:14px}
+  h1{font-size:22px;margin:0 0 3px}.sub{color:var(--muted);font-size:13px;max-width:90ch}
+  h2{font-size:15px;margin:0 0 10px}
+  .ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+  .seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+  .seg button{background:var(--card);color:var(--muted);border:none;border-right:1px solid var(--line);font-size:12.5px;font-weight:700;font-family:inherit;padding:8px 13px;cursor:pointer}
+  .seg button:last-child{border-right:none}.seg button.on{background:var(--accent);color:#04140c}
+  .nut{background:var(--card2);color:var(--txt);border:1px solid var(--line);font-size:12.5px;font-weight:700;font-family:inherit;padding:8px 14px;border-radius:9px;cursor:pointer}
+  .nut:hover{border-color:var(--accent2)}.nut.chinh{background:var(--accent);color:#04140c;border-color:var(--accent)}
+  #ma{background:var(--card);border:1px solid var(--line);border-radius:9px;color:var(--txt);padding:6px 12px;font-size:16px;font-weight:800;font-family:inherit;width:130px;text-transform:uppercase}
+  :focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+  .tt{color:var(--muted);font-size:12.5px}
+  .the{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+  #chiTiet{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;transition:opacity .15s}#chiTiet.cho{opacity:.45}
+  .dau{display:flex;flex-wrap:wrap;gap:10px 34px;align-items:flex-end}
+  .dau .ma{font-size:30px;font-weight:900;line-height:1}.o b{display:block;font-size:20px;line-height:1.2}.o>span{color:var(--muted);font-size:12px}
+  .kl{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:14px;max-width:95ch}.kl p+p{margin-top:6px}
+  .nhan{display:inline-block;font-weight:800;font-size:11.5px;padding:2px 9px;border-radius:6px;background:var(--card2);color:#b9c5e0;white-space:nowrap}.kd .nhan{white-space:normal}.kt .kd td:nth-child(2){white-space:nowrap}
+  .nhan.tot{background:rgba(38,194,129,.18);color:#7fe3a5}.nhan.xau{background:rgba(240,85,107,.18);color:#f5a3ac}
+  .hai{display:grid;grid-template-columns:2fr 3fr;gap:14px}.hai>*{min-width:0}
+  .bd{position:relative}.bd svg{display:block;width:100%;touch-action:pan-y}
+  .chu{display:flex;gap:6px 16px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-bottom:6px}.chu i{display:inline-block;vertical-align:middle;margin-right:6px}
+  .tip{position:absolute;pointer-events:none;background:#0a1120;border:1px solid #2a395c;border-radius:8px;padding:7px 10px;font-size:12px;white-space:nowrap;display:none;z-index:5}.tip b{font-size:13.5px}.tip div{color:var(--muted)}
+  .cuon{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+  th,td{padding:8px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+  th{color:var(--muted);font-size:11.5px;font-weight:700}
+  #bangMa{min-width:1080px}#bangMa th{background:#0b1220;position:sticky;top:0;z-index:1}#bangMa th button{all:unset;cursor:pointer;min-height:0}#bangMa th button:focus-visible{outline:2px solid var(--accent2)}
+  #bangMa td:nth-child(2),#bangMa th:nth-child(2){text-align:left}#bangMa tbody tr{cursor:pointer}#bangMa tbody tr:hover,#bangMa tbody tr.dang{background:#18203c}
+  #bangMa td a{color:inherit;text-decoration:none;font-weight:800}
+  .khung{max-height:640px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+  .mo{color:var(--muted)}.up{color:var(--up)}.dn{color:var(--dn)}
+  details summary{cursor:pointer;font-weight:700;font-size:15px}details[open] summary{margin-bottom:14px}
+  .ba{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:16px}.ba>*{min-width:0}.ba h3,.kt h3{font-size:12.5px;color:var(--muted);font-weight:700;margin-bottom:6px}
+  .kt{display:grid;grid-template-columns:1.3fr 1fr;gap:20px}.kt>*{min-width:0}.kt td{white-space:normal}.kt .kd td:last-child,.kt .kd th:last-child{text-align:left}
+  #guiKhach{white-space:pre-wrap;font-size:13.5px;line-height:1.6;background:#0a1120;border:1px solid var(--line);border-radius:9px;padding:13px;max-width:95ch}
+  .bar{height:4px;background:var(--card2);border-radius:3px;margin:10px 0;overflow:hidden}.bar>div{height:4px;background:var(--accent);width:0}
+  .loi{color:#f5a3ac;font-size:14px}
+  @media(max-width:1000px){.hai,.kt{grid-template-columns:minmax(0,1fr)}.ba{grid-template-columns:1fr 1fr}}
+  @media(max-width:560px){.the{padding:13px}.dau{gap:12px 22px}.o b{font-size:17px}.ba{grid-template-columns:minmax(0,1fr)}.hai th,.hai td{padding:8px 5px;font-size:12px}}
+</style>
+  <link rel="stylesheet" href="mobile.css">
+</head>
+<body>
+<div class="wrap">
+  <div style="display:flex;align-items:baseline;gap:9px;margin-bottom:9px"><span style="font-size:19px;font-weight:900;letter-spacing:3px;color:var(--accent)">KKINVEST</span><span style="font-size:11px;font-weight:600;letter-spacing:.5px;color:var(--muted)">· phân tích &amp; định giá chứng khoán</span></div>
+  <div class="navsheets">
+    <a class="ns" href="index.html">⭐ Tổng quan</a>
+    <a class="ns" href="phan-tich-co-ban.html">🧮 Phân tích cơ bản</a>
+    <a class="ns" href="phan-tich-ky-thuat.html">📊 Phân tích kỹ thuật</a>
+    <a class="ns" href="suc-manh-nganh.html">🔥 Sức mạnh ngành</a>
+    <a class="ns" href="radar-dong-tien.html">🛰️ Radar dòng tiền</a>
+    <a class="ns" href="diem-mua.html">🎯 Điểm mua</a>
+    <a class="ns" href="loc-duckman.html">🦆 Lọc DuckMan</a>
+    <a class="ns" href="heheman.html">🕵️ Heheman</a>
+    <a class="ns" href="weinstein.html">📈 Weinstein</a>
+    <a class="ns active" href="arima.html">🔮 Dự báo ARIMA</a>
+    <a class="ns" href="ban-tin.html">🔔 Bản tin</a>
+    <a class="ns" href="danh-muc.html">💼 Danh mục KH</a>
+  </div>
+  <header>
+    <h1>Dự báo ARIMA từng cổ phiếu</h1>
+    <div class="sub">Dùng 5 năm giá đóng cửa đã điều chỉnh để dự báo giá và vùng dao động các phiên tới. Mỗi mã đều được thử lại trên 20% phiên gần nhất, so với cách đoán đơn giản nhất là giá giữ nguyên.</div>
+    <form class="ctrl" id="fMa">
+      <input id="ma" list="dsMa" autocomplete="off" maxlength="10" aria-label="Mã cổ phiếu"><datalist id="dsMa"></datalist>
+      <button class="nut chinh">Dự báo</button>
+      <div class="seg" id="segH" role="group" aria-label="Số phiên dự báo"><button type="button" data-h="5">5 phiên</button><button type="button" data-h="10">10 phiên</button><button type="button" data-h="20">20 phiên</button></div>
+      <span class="tt" id="tt" role="status"></span>
+    </form>
+  </header>
+
+  <div id="chiTiet"></div>
+
+  <section class="the" style="margin-top:14px">
+    <h2>Bảng dự báo nhiều mã</h2>
+    <div class="ctrl" style="margin-top:0">
+      <div class="seg" id="segRo" role="group" aria-label="Rổ mã"><button data-r="wl">Watchlist</button><button data-r="vn30">VN30</button><button data-r="all">Cả rổ</button></div>
+      <button class="nut" id="nutQuet">Tính lại</button>
+      <span class="tt" id="ttQuet" role="status"></span>
+    </div>
+    <div class="bar"><div id="prog"></div></div>
+    <div class="khung"><table id="bangMa"><thead><tr id="dauBang"></tr></thead><tbody id="than"></tbody></table></div>
+    <p class="tt" id="tomTat" style="margin-top:10px;max-width:110ch"></p>
+  </section>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const SECTORS={
+ 'Ngân hàng':['VCB','BID','CTG','TCB','MBB','ACB','VPB','STB','HDB','LPB','VIB','SHB','TPB','SSB','EIB','OCB','MSB','NAB','ABB','BVB','BAB','VAB','KLB','NVB','EVF'],
+ 'Chứng khoán':['SSI','VND','VCI','HCM','VIX','SHS','MBS','FTS','BSI','CTS','VDS','ORS','AGR','BVS','DSC','VFS','EVS','TCX','BMS'],
+ 'Bảo hiểm':['BVH','PVI','BMI','MIG','BIC','PGI'],
+ 'Bất động sản':['VHM','VIC','VRE','KDH','NLG','DXG','PDR','NVL','DIG','HDC','HDG','DXS','SJS','TCH','CEO','NTL','VPI','KOS','DPG','QCG','SCR','NBB','AGG','CRE','KHG','LDG','TDC'],
+ 'BĐS KCN':['KBC','IDC','SZC','BCM','SIP','VGC','D2D','LHG','TIP','SZL'],
+ 'Đầu tư công':['VCG','HHV','CTD','FCN','HBC','LCG','C4G','G36','HTN','VC3','CII','HUT','PHC'],
+ 'Thép':['HPG','HSG','NKG','SMC','VGS','POM','TLH'],
+ 'Cao su':['GVR','PHR','DPR','TRC'],
+ 'Phân bón & Hóa chất':['DGC','DCM','DPM','CSV','BFC','LAS','DDV'],
+ 'Bán lẻ tiêu dùng':['MWG','FRT','PNJ','DGW','PET'],
+ 'Công nghệ':['FPT','CMG','ELC','SGT','ITD','VGI','CTR','YEG'],
+ 'Thực phẩm':['VNM','MSN','SAB','MCH','MML','PAN','BHN','KDC'],
+ 'Đường-Gỗ-Giấy':['SBT','LSS','QNS','DHC','TTF','GDT'],
+ 'Nước-Nhựa':['BWE','TDM','BMP','NTP','AAA'],
+ 'Dầu khí':['GAS','PLX','BSR','PVS','PVD','PVT','PVC','PVG','PVB','OIL'],
+ 'Điện-Năng lượng':['POW','REE','NT2','PPC','PGV','GEG','VSH','SBA'],
+ 'Cảng biển-Vận tải':['GMD','VSC','HAH','VOS','VIP','VTO','VTP','PVP'],
+ 'Hàng không-Du lịch':['VJC','HVN','ACV','SCS'],
+ 'Khoáng sản':['KSB','BMC','MSR','KSV'],
+ 'Thủy sản':['VHC','ANV','IDI','ACL','FMC'],
+ 'Dệt may':['TNG','TCM','GIL','STK','MSH','VGT','ADS'],
+ 'Dược-Y tế':['DHG','IMP','DBD','DVN','TNH','DMC','DCL'],
+ 'Ôtô-Phụ tùng':['DRC','CSM','VEA','HAX','HHS'],
+ 'VLXD':['HT1','BCC','VCS','PTB','NNC'],
+ 'Nông nghiệp':['HAG','DBC','BAF','LTG','HNG']
+};
+const VN30=['VCB','BID','CTG','TCB','MBB','ACB','VPB','STB','HDB','VIB','SHB','SSI','FPT','MWG','VNM','MSN','GAS','HPG','VHM','VIC','VRE','BCM','GVR','PLX','POW','SAB','SSB','BVH','VJC','TPB'];
+const UNI=[...new Set(Object.values(SECTORS).flat())],SEC_OF={};for(const s in SECTORS)SECTORS[s].forEach(t=>{if(!SEC_OF[t])SEC_OF[t]=s;});
+// cùng watchlist với trang Tổng quan
+const DEFAULT_WL=['VIC','VHM','VCB','BID','CTG','TCB','MBB','ACB','VPB','STB','HPG','HSG','GAS','MSN','MWG','FPT','VNM','SSI','VND','VCI','SHS','KDH','NVL','PDR','DXG','KBC','GEX','BSR','OCB','HAG'];
+const maHopLe=s=>/^[A-Z0-9]{3,10}$/.test(s);
+function watchlist(){try{const a=JSON.parse(localStorage.getItem('bd_watchlist'));if(Array.isArray(a)){const b=a.map(x=>String(x).toUpperCase()).filter(maHopLe);if(b.length)return b;}}catch(e){}return DEFAULT_WL;}
+
+/* ── định dạng ── */
+const so=(x,n)=>x==null||!isFinite(x)?'—':x.toLocaleString('vi-VN',{minimumFractionDigits:n,maximumFractionDigits:n});
+const laChiSo=tk=>/INDEX|^VN30$|^HNX30$/.test(tk);
+const gia=(x,tk)=>laChiSo(tk)?so(x,2):so(Math.round(x*100)*10,0);      // API trả nghìn đồng
+const pt=(x,n=1)=>so(x*100,n)+'%',ptDau=(x,n=1)=>(x*100>=.05?'+':'')+so(Math.abs(x*100)<.05?0:x*100,n)+'%';
+const pv=p=>p==null||!isFinite(p)?'—':p<0.001?'< 0,001':so(p,3);
+const dmy=d=>d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4),dm=d=>d.slice(8,10)+'/'+d.slice(5,7);
+const tenMH=r=>`ARIMA(${r.p},${r.d},${r.q})`;
+
+/* ── dữ liệu giá: VNDirect, như các trang khác ── */
+async function taiGia(tk){
+  const to=Math.floor(Date.now()/1000),u=`https://dchart-api.vndirect.com.vn/dchart/history?resolution=D&symbol=${tk}&from=${to-Math.round(5*365.25*86400)}&to=${to}`;
+  let rong=false;
+  for(const p of [x=>x,x=>'/api/proxy?url='+encodeURIComponent(x)]){
+    try{
+      const r=await fetch(p(u),{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!r.ok)continue;
+      const j=await r.json();if(!j.c||!j.c.length){rong=true;continue;}
+      const m=new Map();j.t.forEach((t,i)=>{if(j.c[i]>0)m.set(new Date(t*1000).toISOString().slice(0,10),j.c[i]);});
+      // trong giờ giao dịch, nến hôm nay chưa phải giá đóng cửa → chưa dùng
+      const vn=new Date(Date.now()+7*3600e3).toISOString();if(vn.slice(11,16)<'15:00')m.delete(vn.slice(0,10));
+      const ngay=[...m.keys()].sort(),g=ngay.map(d=>m.get(d));
+      /* Không sàn nào cho giá nhảy quá 25% một phiên (trừ ngày chào sàn), nên nhảy
+         hơn thế là nguồn chưa điều chỉnh chia tách. Gặp thật 08/12/2026: DPR
+         32,8 → 16,6. Để nguyên thì mô hình tưởng giá sập → chỉ dùng đoạn sau đó. */
+      let c=0;for(let i=1;i<g.length;i++)if(Math.abs(g[i]/g[i-1]-1)>.25)c=i;
+      const cat=c?{ngay:ngay[c],tl:g[c]/g[c-1]-1}:null;
+      if(cat&&g.length-c<250)cat.thieu=`giá nhảy ${ptDau(cat.tl,0)} ngày ${dmy(cat.ngay)}, có thể do chia tách mà nguồn chưa điều chỉnh giá cũ. Từ đó tới nay chưa đủ 250 phiên để tính`;
+      return {ngay:ngay.slice(c),gia:g.slice(c),cat};
+    }catch(e){}
+  }
+  throw new Error(rong?'không có dữ liệu giá cho mã '+tk:'không tải được giá '+tk+' từ VNDirect, thử lại sau ít phút');
+}
+// ngày giao dịch kế tiếp: chỉ bỏ thứ bảy, chủ nhật
+function phienToi(d,k){const x=new Date(d+'T00:00:00Z'),o=[];while(o.length<k){x.setUTCDate(x.getUTCDate()+1);const t=x.getUTCDay();if(t&&t<6)o.push(x.toISOString().slice(0,10));}return o;}
+
+/* ── máy tính chạy nền ── */
+function taoTho(){
+  const w=new Worker('arima-may.js'),cho=new Map();let id=0;
+  w.onmessage=e=>{const c=cho.get(e.data.id);if(!c)return;cho.delete(e.data.id);e.data.loi?c[1](new Error(e.data.loi)):c[0](e.data.kq);};
+  w.onerror=()=>{cho.forEach(c=>c[1](new Error('không chạy được máy tính ARIMA')));cho.clear();};
+  return {tinh:(g,h,gon)=>new Promise((a,b)=>{cho.set(++id,[a,b]);w.postMessage({id,gia:g,h,gon});}),tat(){w.terminate();cho.forEach(c=>c[1](new Error('huỷ')));cho.clear();}};
+}
+
+let H=5,RO='wl',MA='FPT',HT=null,thoChinh=null,luot=0;
+try{const c=JSON.parse(localStorage.getItem('kk_arima_chon')||'{}');if([5,10,20].includes(c.H))H=c.H;if(['wl','vn30','all'].includes(c.RO))RO=c.RO;if(maHopLe(c.MA||''))MA=c.MA;}catch(e){}
+const nhoChon=()=>{try{localStorage.setItem('kk_arima_chon',JSON.stringify({H,RO,MA}));}catch(e){}};
+
+/* ── kết luận bằng lời ── */
+const KQ={thang:['Thắng','tot'],ngang:['Ngang',''],trung:['Trùng',''],thua:['Thua','xau']};
+const nhanKQ=k=>`<span class="nhan ${KQ[k][1]}">${k==='thang'?'✓ ':k==='thua'?'✕ ':''}${KQ[k][0]}</span>`;
+function cauTinCay(r){
+  const b=r.bt.h;
+  if(b.kq==='thang')return `Khi thử lại trên ${b.n} lần dự báo trong quá khứ, mô hình sai ít hơn cách đoán giá giữ nguyên ${pt(1-b.ty)}, chênh lệch có ý nghĩa thống kê.`;
+  if(b.kq==='thua')return `Khi thử lại trên ${b.n} lần dự báo trong quá khứ, mô hình sai nhiều hơn cách đoán giá giữ nguyên ${pt(b.ty-1)}. Không nên dựa vào giá dự báo của mã này.`;
+  if(b.kq==='trung')return 'Khi thử lại trên quá khứ, mô hình tốt nhất tìm được chính là đoán giá giữ nguyên. Lịch sử giá của mã này không cho biết hướng đi các phiên tới.';
+  return `Khi thử lại trên ${b.n} lần dự báo trong quá khứ, mô hình không hơn rõ rệt cách đoán giá giữ nguyên. Với giá cổ phiếu, đây là kết quả thường gặp.`;
+}
+function cauDai(r){
+  const t=r.bt.h.t95;
+  return `Vùng 95% chứa đúng giá thật ${pt(t,0)} số lần thử.`+(t<0.9?' Thấp hơn mức 95% đáng lẽ phải đạt, nên dao động thật có thể rộng hơn vùng này.':'');
+}
+
+/* ── biểu đồ chính ── */
+function veGia(el){
+  const {r,ng,tk,g,toi}=HT,ls=g.slice(-120),lng=ng.slice(-120),fc=r.dubao,n=ls.length,N=n+fc.length;
+  const W=Math.max(280,el.clientWidth),C=W<560?270:360,tr=8,ph=laChiSo(tk)?70:62,du=24,tren=12;
+  const tatCa=ls.concat(fc.map(f=>f.l95),fc.map(f=>f.u95));let lo=Math.min(...tatCa),hi=Math.max(...tatCa);const le=(hi-lo)*.05;lo-=le;hi+=le;
+  const X=i=>tr+(W-tr-ph)*i/(N-1),Y=v=>tren+(C-tren-du)*(hi-v)/(hi-lo);
+  const tho=(hi-lo)/5,m=10**Math.floor(Math.log10(tho)),b=[1,2,2.5,5,10].map(k=>k*m).find(k=>k>=tho);let s='';
+  for(let v=Math.ceil(lo/b)*b;v<hi;v+=b)s+=`<line x1="${tr}" x2="${W-ph}" y1="${Y(v)}" y2="${Y(v)}" stroke="#1c2740"/><text x="${W-ph+7}" y="${Y(v)+4}">${gia(v,tk)}</text>`;
+  const soN=W<560?3:6;for(let k=0;k<soN;k++){const i=Math.round((n-1)*k/soN);s+=`<text x="${X(i)}" y="${C-6}" text-anchor="${k?'middle':'start'}">${dm(lng[i])}</text>`;}
+  s+=`<text x="${W-ph}" y="${C-6}" text-anchor="end">${dm(toi[toi.length-1])}</text>`;
+  const duong=d=>'M'+d.map(q=>X(q[0]).toFixed(1)+' '+Y(q[1]).toFixed(1)).join('L'),tuCuoi=k=>[[n-1,ls[n-1]]].concat(fc.map((f,i)=>[n+i,f[k]]));
+  const dai=(a,c,o)=>`<path d="${duong(tuCuoi(a).concat(tuCuoi(c).reverse()))}Z" fill="var(--db)" fill-opacity="${o}"/>`;
+  s+=dai('u95','l95',.22)+dai('u80','l80',.3);
+  s+=`<line x1="${X(n-1)}" x2="${X(n-1)}" y1="${tren}" y2="${C-du}" stroke="#33436b"/>`;
+  s+=`<path d="${duong(ls.map((v,i)=>[i,v]))}" fill="none" stroke="var(--gia)" stroke-width="2" stroke-linejoin="round"/><path d="${duong(tuCuoi('giua'))}" fill="none" stroke="var(--db)" stroke-width="2.5"/>`;
+  s+=`<g class="tro" style="display:none"><line y1="${tren}" y2="${C-du}" stroke="#8c9abb"/><circle r="4.5" stroke="#0e1525" stroke-width="2"/></g>`;
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${C}" height="${C}" tabindex="0" role="img" aria-label="Giá ${tk} 120 phiên gần nhất và dự báo ${r.h} phiên tới. Số liệu dự báo nằm trong bảng bên dưới." font-size="11" fill="#8c9abb">${s}</svg><div class="tip"></div>`;
+  const svg=el.firstChild,tip=el.lastChild,tro=svg.querySelector('.tro');let vt=n-1;
+  const hien=i=>{vt=i=Math.max(0,Math.min(N-1,i));const f=i>=n?fc[i-n]:null,v=f?f.giua:ls[i],l=tro.firstChild,c=tro.lastChild;tro.style.display='';l.setAttribute('x1',X(i));l.setAttribute('x2',X(i));
+    c.setAttribute('cx',X(i));c.setAttribute('cy',Y(v));c.setAttribute('fill',f?'var(--db)':'var(--gia)');
+    tip.innerHTML=`<b>${gia(v,tk)}</b><div>${f?'Dự báo T+'+f.b+' ('+dm(toi[i-n])+')':'Đóng cửa '+dmy(lng[i])}</div>`+(f?`<div>80%: ${gia(f.l80,tk)} – ${gia(f.u80,tk)}</div><div>95%: ${gia(f.l95,tk)} – ${gia(f.u95,tk)}</div>`:'');
+    tip.style.display='block';const x=X(i)*el.clientWidth/W;tip.style.left=Math.max(0,x>el.clientWidth/2?x-tip.offsetWidth-12:x+12)+'px';tip.style.top='14px';};
+  const an=()=>{tip.style.display='none';tro.style.display='none';};
+  const tu=e=>{const q=svg.getBoundingClientRect();hien(Math.round(((e.clientX-q.left)*W/q.width-tr)/(W-tr-ph)*(N-1)));};
+  svg.onpointermove=tu;svg.onpointerdown=tu;svg.onpointerleave=an;svg.onblur=an;svg.onfocus=()=>{if(svg.matches(':focus-visible'))hien(vt);};
+  svg.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();hien(vt+(e.key==='ArrowLeft'?-1:1));}};
+}
+
+/* ── bốn hình chẩn đoán ── */
+const khungNho=(nhan,o)=>`<svg viewBox="0 0 300 130" width="100%" font-size="10" fill="#8c9abb" role="img" aria-label="${nhan}">${o}</svg>`;
+// cột ACF/PACF; hai vạch ngang là ngưỡng 95%
+function veCot(a,n){
+  const ng=1.96/Math.sqrt(n),mx=Math.max(.12,ng*1.3,...a.map(Math.abs)),Y=v=>57-v/mx*51,b=266/a.length;
+  return khungNho(`${a.filter(v=>Math.abs(v)>ng).length} trong ${a.length} độ trễ vượt ngưỡng`,
+    [ng,-ng].map(v=>`<line x1="30" x2="300" y1="${Y(v)}" y2="${Y(v)}" stroke="#5d6b8c" stroke-dasharray="3 3"/><text x="0" y="${Y(v)+3}">${so(v,2)}</text>`).join('')+`<line x1="30" x2="300" y1="57" y2="57" stroke="#33436b"/>`
+    +a.map((v,i)=>`<g><title>Trễ ${i+1}: ${so(v,3)}</title><rect x="${30+i*b}" y="0" width="${b}" height="116" fill="transparent"/><rect x="${32+i*b}" width="${b-4}" y="${Math.min(57,Y(v))}" height="${Math.max(1,Math.abs(Y(v)-57))}" fill="var(--gia)" rx="1"/></g>`).join('')
+    +[1,5,10,15,20].map(k=>`<text x="${30+(k-.5)*b}" y="128" text-anchor="middle">${k}</text>`).join(''));
+}
+// phân vị chuẩn (Acklam)
+function pvChuan(p){
+  const a=[-39.69683028665376,220.9460984245205,-275.9285104469687,138.357751867269,-30.66479806614716,2.506628277459239],b=[-54.47609879822406,161.5858368580409,-155.6989798598866,66.80131188771972,-13.28068155288572,1],
+    c=[-.007784894002430293,-.3223964580411365,-2.400758277161838,-2.549732539343734,4.374664141464968,2.938163982698783],d=[.007784695709041462,.3224671290700398,2.445134137142996,3.754408661907416,1],dt=(k,x)=>k.reduce((s,v)=>s*x+v,0);
+  if(p>.5)return -pvChuan(1-p);
+  if(p<.02425){const q=Math.sqrt(-2*Math.log(p));return dt(c,q)/dt(d,q);}
+  const q=p-.5;return dt(a,q*q)*q/dt(b,q*q);
+}
+function veQQ(e){
+  const s=e.slice().sort((a,b)=>a-b),n=s.length,M=Math.max(4,-s[0],s[n-1]),X=v=>30+(v+3.5)/7*264,Y=v=>57-v/M*51;let o='';
+  s.forEach((v,i)=>{if(i<25||i>=n-25||i%12===0)o+=`<circle cx="${X(pvChuan((i+.5)/n)).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="2" fill="var(--gia)"/>`;});
+  return khungNho('So phần dư với phân phối chuẩn',`<line x1="${X(-3.5)}" y1="${Y(-3.5)}" x2="${X(3.5)}" y2="${Y(3.5)}" stroke="#5d6b8c" stroke-dasharray="3 3"/>${o}${[-4,0,4].map(v=>`<text x="0" y="${Y(v)+3}">${v}</text>`).join('')}${[-3,0,3].map(v=>`<text x="${X(v)}" y="128" text-anchor="middle">${v}</text>`).join('')}`);
+}
+function vePhanDu(e){
+  const n=e.length,M=Math.max(4,...e.map(Math.abs)),Y=v=>57-v/M*51,g=HT.ng;
+  return khungNho('Phần dư chuẩn hoá theo thời gian',`<line x1="24" x2="300" y1="57" y2="57" stroke="#33436b"/><path d="M${e.map((v,i)=>(24+276*i/(n-1)).toFixed(1)+' '+Y(v).toFixed(1)).join('L')}" fill="none" stroke="var(--gia)" stroke-width=".6"/>${[-4,0,4].map(v=>`<text x="0" y="${Y(v)+3}">${v}</text>`).join('')}<text x="24" y="128">${dmy(g[g.length-n])}</text><text x="300" y="128" text-anchor="end">${dmy(g[g.length-1])}</text>`);
+}
+
+/* ── bản gửi khách: chữ thuần, không khuyến nghị mua bán ── */
+const moc=h=>h===5?[1,2,3,4,5]:h===10?[1,3,5,7,10]:[1,5,10,15,20];
+function banGuiKhach(){
+  const {r,tk,ng,toi}=HT,dv=laChiSo(tk)?' điểm':' đồng';
+  const mh=r.p+r.q===0&&r.d===1?'coi giá phiên sau bằng giá phiên trước cộng một dao động ngẫu nhiên':'dự báo dựa trên quán tính và dao động trong quá khứ của chính '+tk;
+  return [`DỰ BÁO THỐNG KÊ ${tk} - ${r.h} PHIÊN TỚI`,'',
+    `Dữ liệu: giá đóng cửa đã điều chỉnh từ ${dmy(ng[0])} đến ${dmy(ng[ng.length-1])}, gồm ${so(r.n,0)} phiên. Giá phiên cuối: ${gia(r.cuoi,tk)}${dv}.`,'',
+    `Phương pháp: mô hình ${tenMH(r)}, ${mh}.`,'','Dự báo và vùng dao động 95%:',
+    ...moc(r.h).map(k=>{const f=r.dubao[k-1];return `Phiên thứ ${k} (dự kiến ${dm(toi[k-1])}): ${gia(f.giua,tk)}${dv}, dao động từ ${gia(f.l95,tk)} đến ${gia(f.u95,tk)}${dv}`;}),'',
+    `Mức độ tin cậy: ${cauTinCay(r)} ${cauDai(r)}`+(r.dat?'':' Mô hình chưa đạt kiểm tra phần dư, nên độ tin cậy thấp.'),'',
+    'Giới hạn: mô hình chỉ dựa trên giá quá khứ, không tính đến tin tức, chính sách hay kết quả kinh doanh. Đây là thông tin tham khảo, không phải khuyến nghị mua bán.'].join('\n');
+}
+
+/* ── vẽ chi tiết một mã ── */
+function bangKyThuat(){
+  const {r,g}=HT;
+  let tran=0,chuoi=0,c=0,dau=0;for(let i=1;i<g.length;i++){const x=g[i]/g[i-1]-1,s=Math.abs(x)>=.065?Math.sign(x):0;if(s){tran++;c=s===dau?c+1:1;chuoi=Math.max(chuoi,c);}dau=s;}
+  const DK={dung:'Dừng',khong:'Không dừng',mauthuan:'Hai kiểm định mâu thuẫn'},rw=r.bang.find(m=>!m.p&&!m.q),chon=m=>m.p===r.p&&m.q===r.q,ds=r.bang.filter((m,i)=>i<5||m===rw||chon(m));
+  const ng=[['AR',r.nghiemAR],['MA',r.nghiemMA]].filter(x=>x[1]);
+  return `<div class="kt"><div class="cuon"><h3>Kiểm định</h3><table class="kd"><thead><tr><th>Kiểm định</th><th>Giá trị p</th><th>Kết luận</th></tr></thead><tbody>
+    ${r.kd.map(m=>`<tr><td>${m.d?'Lợi suất (sai phân 1)':'Log giá'}: ADF / KPSS</td><td>${pv(m.adf.p)} / ${m.kpss.p>=.1?'≥ 0,1':m.kpss.p<=.01?'≤ 0,01':so(m.kpss.p,3)}</td><td>${DK[m.kl]}${m.d===r.d?`. Chọn d = ${r.d}`:''}</td></tr>`).join('')}
+    <tr><td>Ljung–Box, trễ 10 / 20</td><td>${pv(r.lb10.p)} / ${pv(r.lb20.p)}</td><td><span class="nhan ${r.dat?'tot':'xau'}">${r.dat?'✓ Phần dư không tự tương quan':'! Phần dư còn tự tương quan'}</span></td></tr>
+    <tr><td>ARCH-LM, trễ 10</td><td>${pv(r.arch.p)}</td><td>${r.arch.p<.05?'Biến động lúc mạnh lúc yếu. Vùng dao động ở đây dùng mức trung bình 5 năm; muốn bám biến động hiện tại cần thêm GARCH.':'Biến động ổn định'}</td></tr>
+    <tr><td>Jarque–Bera (độ nhọn ${so(r.jb.nhon,1)})</td><td>${pv(r.jb.p)}</td><td>${r.jb.p<.05?'Đuôi dày hơn phân phối chuẩn: cú sốc lớn xảy ra nhiều hơn mức mô hình giả định':'Gần phân phối chuẩn'}</td></tr>
+    <tr><td>Phiên biến động từ 6,5% trở lên</td><td>${tran}</td><td>${chuoi>1?'Dài nhất '+chuoi+' phiên liên tiếp cùng chiều':'Không có chuỗi liên tiếp cùng chiều'}</td></tr></tbody></table>
+    ${r.heSo.length?`<h3 style="margin-top:16px">Hệ số</h3><table><thead><tr><th>Hệ số</th><th>Ước lượng</th><th>Sai số chuẩn</th><th>Giá trị p</th></tr></thead><tbody>${r.heSo.map(k=>`<tr><td>${k.ten}</td><td>${so(k.v,4)}</td><td>${so(k.se,4)}</td><td>${pv(k.p)}</td></tr>`).join('')}</tbody></table><p class="tt" style="margin-top:6px">Nghiệm nhỏ nhất: ${ng.map(x=>x[0]+' '+so(x[1],3)).join(', ')} (phải lớn hơn 1${ng.some(x=>x[1]<1.02)?'; có nghiệm sát 1 nên hệ số kém ổn định':''}).</p>`:'<p class="tt" style="margin-top:12px">Mô hình này là bước ngẫu nhiên, không có hệ số nào.</p>'}</div>
+    <div class="cuon"><h3>So sánh mô hình (AIC thấp hơn là tốt hơn)</h3><table><thead><tr><th>Mô hình</th><th>AIC</th><th>BIC</th><th></th></tr></thead><tbody>${ds.map(m=>`<tr><td>ARIMA(${m.p},${r.d},${m.q})${m===rw&&r.d===1?' <span class="mo">bước ngẫu nhiên</span>':''}</td><td>${so(m.aic,1)}</td><td>${so(m.bic,1)}</td><td>${chon(m)?'<span class="nhan tot">✓ Chọn</span>':''}</td></tr>`).join('')}</tbody></table><p class="tt" style="margin-top:8px">Khi AIC chênh dưới 2 thì lấy mô hình ít tham số hơn.${r.doi?' Mô hình đầu tiên không qua kiểm tra phần dư nên đã chuyển sang mô hình kế tiếp đạt.':''} Giá dự báo là trung vị, tính từ log giá.</p></div></div>
+  <div class="ba"><div><h3>ACF ${r.d?'sau sai phân':'của log giá'}</h3>${veCot(r.acfW,r.nW)}</div><div><h3>PACF ${r.d?'sau sai phân':'của log giá'}</h3>${veCot(r.pacfW,r.nW)}</div><div><h3>ACF phần dư</h3>${veCot(r.acfE,r.nW)}</div><div><h3>QQ phần dư so với phân phối chuẩn</h3>${veQQ(r.e)}</div></div>
+  <div style="max-width:430px;margin-top:16px"><h3 class="tt" style="margin-bottom:6px">Phần dư theo thời gian (đơn vị: độ lệch chuẩn)</h3>${vePhanDu(r.e)}</div>`;
+}
+function veChiTiet(){
+  const {r,tk,ng,toi,cat}=HT,f=r.dubao[r.h-1],dv=laChiSo(tk)?'điểm':'đồng',moKT=!!document.querySelector('#chiTiet details[open]');
+  const bt=(b,t)=>`<tr><td>${t}</td><td>${pt(b.rmse,2)}</td><td>${pt(b.rmse0,2)}</td><td>${so(b.ty,3)}</td><td>${pt(b.mae,2)} / ${pt(b.mae0,2)}</td><td>${b.huong==null?'—':pt(b.huong,0)}</td><td>${pt(b.t80,0)} / ${pt(b.t95,0)}</td><td>${nhanKQ(b.kq)}</td></tr>`;
+  $('chiTiet').innerHTML=`
+  <section class="the"><div class="dau"><div><div class="ma">${tk}</div><span class="tt">${SEC_OF[tk]||''}</span></div>
+    <div class="o"><b>${gia(r.cuoi,tk)}</b><span>Đóng cửa ${dmy(ng[ng.length-1])}</span></div>
+    <div class="o"><b>${gia(f.giua,tk)} (${ptDau(f.giua/r.cuoi-1)})</b><span>Dự báo sau ${r.h} phiên</span></div>
+    <div class="o"><b>${gia(f.l95,tk)} – ${gia(f.u95,tk)}</b><span>Vùng dao động 95% (${ptDau(f.l95/r.cuoi-1)} đến ${ptDau(f.u95/r.cuoi-1)})</span></div></div>
+    <div class="kl"><p>${nhanKQ(r.bt.h.kq)} &nbsp;${cauTinCay(r)}</p><p>${cauDai(r)}</p>${r.dat?'':'<p class="loi">Không mô hình nào trong 16 mô hình đã thử qua được kiểm tra phần dư. Xem số của mã này với độ tin cậy thấp.</p>'}${cat?`<p class="loi">Đã bỏ dữ liệu trước ${dmy(cat.ngay)} vì hôm đó giá nhảy ${ptDau(cat.tl,0)}, có thể do chia tách mà nguồn chưa điều chỉnh. Còn ${so(r.n,0)} phiên.</p>`:r.n<1200?`<p class="loi">Mã này chỉ có ${so(r.n,0)} phiên dữ liệu, chưa đủ 5 năm.</p>`:''}</div></section>
+  <section class="the"><h2>120 phiên gần nhất và ${r.h} phiên tới</h2><div class="chu"><span><i style="width:18px;height:2px;background:var(--gia)"></i>Giá đóng cửa</span><span><i style="width:18px;height:3px;background:var(--db)"></i>Dự báo</span><span><i style="width:14px;height:11px;background:var(--db);opacity:.5"></i>Vùng 80%</span><span><i style="width:14px;height:11px;background:var(--db);opacity:.22"></i>Vùng 95%</span></div><div class="bd" id="bdGia"></div></section>
+  <div class="hai"><section class="the"><h2>Dự báo từng mốc (${dv})</h2><div class="cuon"><table><thead><tr><th>Phiên</th><th>Dự báo</th><th>Vùng 80%</th><th>Vùng 95%</th></tr></thead><tbody>${moc(r.h).map(k=>{const q=r.dubao[k-1];return `<tr><td>T+${k} <span class="mo">${dm(toi[k-1])}</span></td><td><b>${gia(q.giua,tk)}</b></td><td>${gia(q.l80,tk)} – ${gia(q.u80,tk)}</td><td>${gia(q.l95,tk)} – ${gia(q.u95,tk)}</td></tr>`;}).join('')}</tbody></table></div><p class="tt" style="margin-top:8px">Ngày dự kiến chỉ bỏ thứ bảy và chủ nhật, chưa trừ ngày nghỉ lễ.</p></section>
+  <section class="the"><h2>Thử lại trên ${r.bt.nT} phiên gần nhất</h2><div class="cuon"><table><thead><tr><th>Tầm</th><th>RMSE mô hình</th><th>RMSE giữ nguyên</th><th>Tỷ lệ</th><th>MAE hai cách</th><th>Đúng hướng</th><th>Trúng vùng 80 / 95%</th><th>Kết quả</th></tr></thead><tbody>${bt(r.bt.mot,'1 phiên')}${bt(r.bt.h,r.h+' phiên')}</tbody></table></div><p class="tt" style="margin-top:8px">Sai số tính theo % giá, so với cách đoán giá giữ nguyên. Tỷ lệ dưới 1 nghĩa là mô hình sai ít hơn. Chỉ ghi Thắng hoặc Thua khi chênh lệch có ý nghĩa thống kê 5% (Diebold–Mariano). Mô hình dùng để thử là ARIMA(${r.bt.p},${r.bt.d},${r.bt.q}), chọn chỉ từ dữ liệu trước đoạn thử.</p></section></div>
+  <section class="the"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px"><h2 style="margin:0">Bản gửi khách</h2><button class="nut" id="nutChep">Sao chép</button></div><div id="guiKhach"></div></section>
+  <details class="the"${moKT?' open':''}><summary>Chi tiết kỹ thuật: ${tenMH(r)}</summary>${bangKyThuat()}</details>`;
+  $('guiKhach').textContent=banGuiKhach();
+  $('nutChep').onclick=async e=>{const n=e.target;try{await navigator.clipboard.writeText($('guiKhach').textContent);n.textContent='Đã chép';}catch(x){getSelection().selectAllChildren($('guiKhach'));n.textContent='Đã bôi đen, bấm Ctrl+C';}setTimeout(()=>n.textContent='Sao chép',2500);};
+  veGia($('bdGia'));
+}
+async function duBao(tk){
+  const l=++luot;MA=tk;$('ma').value=tk;nhoChon();history.replaceState(null,'','#'+tk);danhDau();
+  $('tt').textContent='Đang tính '+tk+'…';$('chiTiet').classList.add('cho');
+  if(thoChinh)thoChinh.tat();thoChinh=taoTho();
+  try{
+    const d=await taiGia(tk);if(l!==luot)return;if(d.cat&&d.cat.thieu)throw new Error(d.cat.thieu);
+    const r=await thoChinh.tinh(d.gia,H,false);if(l!==luot)return;
+    HT={tk,r,g:d.gia,ng:d.ngay,cat:d.cat,toi:phienToi(d.ngay[d.ngay.length-1],H)};
+    veChiTiet();$('tt').textContent='Dữ liệu đến phiên '+dmy(d.ngay[d.ngay.length-1]);
+  }catch(e){if(l!==luot)return;HT=null;$('tt').textContent='';$('chiTiet').innerHTML='<section class="the loi"></section>';$('chiTiet').firstChild.textContent='Chưa dự báo được '+tk+': '+e.message+'.';}
+  $('chiTiet').classList.remove('cho');
+}
+
+/* ── bảng nhiều mã ── */
+const K_NHO='kk_arima_bang_v1';let nho={},dot=0,thoBang=[],sapXep='ma',chieu=1,phienMoi=null;
+try{nho=JSON.parse(localStorage.getItem(K_NHO))||{};}catch(e){}
+const dsRo=()=>[...new Set(RO==='wl'?watchlist():RO==='vn30'?VN30:UNI)];
+const lay=tk=>{const x=nho[H+'|'+tk];return x&&(!phienMoi||x.phien===phienMoi)?x:null;};
+const COT=[['ma','Mã',x=>x.tk],['nganh','Ngành',x=>SEC_OF[x.tk]||''],['gia','Giá',x=>x.gia],['tang','Dự báo',x=>x.db/x.gia],['l','Vùng 95% thấp',x=>x.l/x.gia],['u','Vùng 95% cao',x=>x.u/x.gia],['mh','Mô hình',x=>x.mh],['ty','Tỷ lệ sai số',x=>x.ty],['kq','So với giữ nguyên',x=>['thang','ngang','trung','thua'].indexOf(x.kq)],['t95','Trúng vùng 95%',x=>x.t95],['dat','Phần dư',x=>x.dat?0:1]];
+function veBang(){
+  $('dauBang').innerHTML=COT.map(c=>`<th aria-sort="${sapXep===c[0]?(chieu>0?'ascending':'descending'):'none'}"><button data-k="${c[0]}">${c[1]}${sapXep===c[0]?(chieu>0?' ▲':' ▼'):''}</button></th>`).join('');
+  const f=COT.find(c=>c[0]===sapXep)[2],ds=dsRo().map(lay).filter(Boolean),loi=ds.filter(x=>x.loi);
+  const co=ds.filter(x=>!x.loi).sort((a,b)=>{const p=f(a),q=f(b);return chieu*(typeof p==='string'?p.localeCompare(q,'vi'):p-q)||a.tk.localeCompare(b.tk);});
+  const dauDong=x=>`<tr data-tk="${x.tk}"><td><a href="#${x.tk}">${x.tk}</a></td><td class="mo">${SEC_OF[x.tk]||'—'}</td>`,kem=(v,x)=>`${gia(v,x.tk)} (${ptDau(v/x.gia-1)})`;
+  // chỉ tô xanh/đỏ khi mô hình đã thắng trong backtest; còn lại chênh lệch là nhiễu
+  $('than').innerHTML=co.map(x=>dauDong(x)+`<td>${gia(x.gia,x.tk)}</td><td class="${x.kq==='thang'?(x.db>x.gia?'up':'dn'):''}">${kem(x.db,x)}</td><td>${kem(x.l,x)}</td><td>${kem(x.u,x)}</td><td>${x.mh}</td><td>${so(x.ty,3)}</td><td>${nhanKQ(x.kq)}</td><td>${pt(x.t95,0)}</td><td>${x.dat?'Đạt':'<span class="nhan xau">! Chưa đạt</span>'}</td></tr>`).join('')
+    +loi.map(x=>dauDong(x)+`<td colspan="9" class="mo" style="text-align:left">Không tính được: ${x.loi}</td></tr>`).join('')||'<tr><td colspan="11" class="mo">Đang chờ kết quả đầu tiên…</td></tr>';
+  const d=k=>co.filter(x=>x.kq===k).length;
+  $('tomTat').textContent=co.length?`Sau ${H} phiên, trong ${co.length} mã đã tính: ${d('thang')} thắng, ${d('ngang')} ngang, ${d('trung')} trùng và ${d('thua')} thua cách đoán giá giữ nguyên. Với từng ấy mã, riêng may rủi cũng có thể tạo ra khoảng ${Math.max(1,Math.round(co.length*.025))} mã thắng. Bấm vào một mã để xem chi tiết.`:'';
+  danhDau();
+}
+function danhDau(){document.querySelectorAll('#than tr').forEach(t=>t.classList.toggle('dang',t.dataset.tk===MA));}
+async function quet(lai){
+  const d=++dot;thoBang.forEach(t=>t.tat());thoBang=[];nhoChon();
+  $('prog').style.width='0';$('ttQuet').textContent='Đang kiểm tra phiên mới nhất…';
+  if(!phienMoi||lai){try{const v=await taiGia('VNINDEX');phienMoi=v.ngay[v.ngay.length-1];}catch(e){}}
+  if(d!==dot)return;
+  const ds=dsRo(),h=H;if(lai)ds.forEach(t=>delete nho[h+'|'+t]);
+  if(phienMoi)for(const k in nho)if(nho[k].phien!==phienMoi)delete nho[k];
+  const can=ds.filter(t=>!lay(t));let i=0,xong=ds.length-can.length;
+  const bao=()=>{$('prog').style.width=xong/ds.length*100+'%';$('ttQuet').textContent=xong<ds.length?`Đã tính ${xong}/${ds.length} mã`:`Đủ ${ds.length} mã`+(phienMoi?`, dữ liệu đến phiên ${dmy(phienMoi)}`:'');};
+  veBang();bao();if(!can.length)return;
+  // lỗi (nhất là lỗi mạng) không cất, để lần mở sau thử lại
+  const cat=()=>{try{localStorage.setItem(K_NHO,JSON.stringify(Object.fromEntries(Object.entries(nho).filter(([,x])=>!x.loi&&x.phien))));}catch(e){}};
+  thoBang=Array.from({length:Math.max(1,Math.min(6,(navigator.hardwareConcurrency||4)-2,can.length))},taoTho);
+  await Promise.all(thoBang.map(async t=>{
+    while(i<can.length&&d===dot){
+      const tk=can[i++];let x;
+      try{
+        const g=await taiGia(tk),c=g.ngay[g.ngay.length-1];if(d!==dot)return;
+        if(g.cat&&g.cat.thieu)throw new Error(g.cat.thieu);
+        if(phienMoi&&c<phienMoi)throw new Error('phiên cuối có giá là '+dmy(c)+', cũ hơn thị trường');
+        const r=await t.tinh(g.gia,h,true),f=r.dubao[h-1];
+        x={tk,phien:phienMoi,gia:r.cuoi,db:f.giua,l:f.l95,u:f.u95,mh:`(${r.p},${r.d},${r.q})`,ty:r.bt.h.ty,kq:r.bt.h.kq,t95:r.bt.h.t95,dat:r.dat};
+      }catch(e){x={tk,phien:phienMoi,loi:e.message};}
+      if(d!==dot)return;nho[h+'|'+tk]=x;xong++;bao();veBang();if(xong%10===0)cat();
+    }}));
+  if(d!==dot)return;thoBang.forEach(t=>t.tat());thoBang=[];cat();
+}
+
+/* ── nối nút ── */
+const veNut=()=>{for(const [o,k,v] of [['#segH','h',String(H)],['#segRo','r',RO]])document.querySelectorAll(o+' button').forEach(b=>{const c=b.dataset[k]===v;b.classList.toggle('on',c);b.setAttribute('aria-pressed',c);});};
+document.querySelector('#segRo [data-r=all]').textContent='Cả rổ '+UNI.length+' mã';
+$('dsMa').innerHTML=['VNINDEX'].concat(UNI).map(t=>`<option value="${t}">`).join('');
+$('fMa').onsubmit=e=>{e.preventDefault();const t=$('ma').value.trim().toUpperCase();if(maHopLe(t))duBao(t);else $('tt').textContent='Nhập mã từ 3 ký tự trở lên, ví dụ HPG.';};
+$('ma').onfocus=e=>e.target.select();
+$('segH').onclick=e=>{const h=+e.target.dataset.h;if(h&&h!==H){H=h;veNut();duBao(MA);quet();}};
+$('segRo').onclick=e=>{const r=e.target.dataset.r;if(r&&r!==RO){RO=r;veNut();quet();}};
+$('nutQuet').onclick=()=>quet(true);
+$('dauBang').onclick=e=>{const k=e.target.dataset.k;if(!k)return;if(k===sapXep)chieu*=-1;else{sapXep=k;chieu=1;}veBang();};
+$('than').onclick=e=>{const t=e.target.closest('tr[data-tk]');if(!t)return;e.preventDefault();duBao(t.dataset.tk);scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});};
+addEventListener('hashchange',()=>{const t=location.hash.slice(1).toUpperCase();if(maHopLe(t)&&t!==MA)duBao(t);});
+let hen,rong=innerWidth;addEventListener('resize',()=>{if(innerWidth===rong)return;rong=innerWidth;clearTimeout(hen);hen=setTimeout(()=>{if(HT)veGia($('bdGia'));},150);});
+
+// số liệu cho ô Hỏi đáp AI
+window.AI_BOICANH=()=>{
+  const ds=dsRo().map(lay).filter(x=>x&&!x.loi);
+  return (HT?banGuiKhach()+`\n\nKiểm định: Ljung-Box p ${pv(HT.r.lb10.p)}/${pv(HT.r.lb20.p)}, ARCH-LM p ${pv(HT.r.arch.p)}, tỷ lệ sai số so với đoán giữ nguyên ${so(HT.r.bt.h.ty,3)}\n\n`:'')
+    +`BẢNG DỰ BÁO ${H} PHIÊN (mã | giá | dự báo | thấp 95% | cao 95% | so với đoán giữ nguyên)\n`+ds.map(x=>[x.tk,gia(x.gia,x.tk),gia(x.db,x.tk),gia(x.l,x.tk),gia(x.u,x.tk),KQ[x.kq][0]].join(' | ')).join('\n');
+};
+
+const tuLink=location.hash.slice(1).toUpperCase();veNut();veBang();
+duBao(maHopLe(tuLink)?tuLink:MA).then(()=>quet());
+</script>
+<script defer src="tro-ly-ai.js"></script>
+<script defer src="an-ghi-chu.js"></script>
+</body>
+</html>
