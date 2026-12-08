@@ -152,17 +152,17 @@ async function taiGia(tk){
     try{
       const r=await fetch(p(u),{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!r.ok)continue;
       const j=await r.json();if(!j.c||!j.c.length){rong=true;continue;}
-      const m=new Map();j.t.forEach((t,i)=>{if(j.c[i]>0)m.set(new Date(t*1000).toISOString().slice(0,10),j.c[i]);});
+      const m=new Map();j.t.forEach((t,i)=>{const c=j.c[i],o=j.o[i]||c;if(c>0)m.set(new Date(t*1000).toISOString().slice(0,10),{o,c,h:Math.max(j.h[i]||c,o,c),l:Math.min(j.l[i]||c,o,c)});});
       // trong giờ giao dịch, nến hôm nay chưa phải giá đóng cửa → chưa dùng
       const vn=new Date(Date.now()+7*3600e3).toISOString();if(vn.slice(11,16)<'15:00')m.delete(vn.slice(0,10));
-      const ngay=[...m.keys()].sort(),g=ngay.map(d=>m.get(d));
+      const ngay=[...m.keys()].sort(),nen=ngay.map(d=>m.get(d)),g=nen.map(x=>x.c);
       /* Không sàn nào cho giá nhảy quá 25% một phiên (trừ ngày chào sàn), nên nhảy
          hơn thế là nguồn chưa điều chỉnh chia tách. Gặp thật 08/12/2026: DPR
          32,8 → 16,6. Để nguyên thì mô hình tưởng giá sập → chỉ dùng đoạn sau đó. */
       let c=0;for(let i=1;i<g.length;i++)if(Math.abs(g[i]/g[i-1]-1)>.25)c=i;
       const cat=c?{ngay:ngay[c],tl:g[c]/g[c-1]-1}:null;
       if(cat&&g.length-c<250)cat.thieu=`giá nhảy ${ptDau(cat.tl,0)} ngày ${dmy(cat.ngay)}, có thể do chia tách mà nguồn chưa điều chỉnh giá cũ. Từ đó tới nay chưa đủ 250 phiên để tính`;
-      return {ngay:ngay.slice(c),gia:g.slice(c),cat};
+      return {ngay:ngay.slice(c),gia:g.slice(c),nen:nen.slice(c),cat};
     }catch(e){}
   }
   throw new Error(rong?'không có dữ liệu giá cho mã '+tk:'không tải được giá '+tk+' từ VNDirect, thử lại sau ít phút');
@@ -199,25 +199,26 @@ function cauDai(r){
 
 /* ── biểu đồ chính ── */
 function veGia(el){
-  const {r,ng,tk,g,toi}=HT,ls=g.slice(-120),lng=ng.slice(-120),fc=r.dubao,n=ls.length,N=n+fc.length;
-  const W=Math.max(280,el.clientWidth),C=W<560?270:360,tr=8,ph=laChiSo(tk)?70:62,du=24,tren=12;
-  const tatCa=ls.concat(fc.map(f=>f.l95),fc.map(f=>f.u95));let lo=Math.min(...tatCa),hi=Math.max(...tatCa);const le=(hi-lo)*.05;lo-=le;hi+=le;
-  const X=i=>tr+(W-tr-ph)*i/(N-1),Y=v=>tren+(C-tren-du)*(hi-v)/(hi-lo);
-  const tho=(hi-lo)/5,m=10**Math.floor(Math.log10(tho)),b=[1,2,2.5,5,10].map(k=>k*m).find(k=>k>=tho);let s='';
+  const {r,ng,tk,nen,toi}=HT,W=Math.max(280,el.clientWidth),soNen=W<560?60:120;      // điện thoại: ít nến hơn để thân nến còn nhìn được
+  const ls=nen.slice(-soNen),lng=ng.slice(-soNen),fc=r.dubao,n=ls.length,N=n+fc.length;$('tenBd').textContent=`${n} phiên gần nhất và ${r.h} phiên tới`;
+  const C=W<560?270:360,tr=8,ph=laChiSo(tk)?70:62,du=24,tren=12;
+  const tatCa=ls.flatMap(x=>[x.l,x.h]).concat(fc.flatMap(f=>[f.l95,f.u95]));let lo=Math.min(...tatCa),hi=Math.max(...tatCa);const le=(hi-lo)*.05;lo-=le;hi+=le;
+  const X=i=>tr+(W-tr-ph)*i/(N-1),rong=Math.max(2,Math.min(11,(W-tr-ph)/(N-1)*.68)),mau=x=>x.c>=x.o?'var(--up)':'var(--dn)',Y=v=>tren+(C-tren-du)*(hi-v)/(hi-lo);
+  const tho=(hi-lo)/8,m=10**Math.floor(Math.log10(tho)),b=[1,2,2.5,5,10].map(k=>k*m).find(k=>k>=tho);let s='';
   for(let v=Math.ceil(lo/b)*b;v<hi;v+=b)s+=`<line x1="${tr}" x2="${W-ph}" y1="${Y(v)}" y2="${Y(v)}" stroke="#1c2740"/><text x="${W-ph+7}" y="${Y(v)+4}">${gia(v,tk)}</text>`;
   const soN=W<560?3:6;for(let k=0;k<soN;k++){const i=Math.round((n-1)*k/soN);s+=`<text x="${X(i)}" y="${C-6}" text-anchor="${k?'middle':'start'}">${dm(lng[i])}</text>`;}
   s+=`<text x="${W-ph}" y="${C-6}" text-anchor="end">${dm(toi[toi.length-1])}</text>`;
-  const duong=d=>'M'+d.map(q=>X(q[0]).toFixed(1)+' '+Y(q[1]).toFixed(1)).join('L'),tuCuoi=k=>[[n-1,ls[n-1]]].concat(fc.map((f,i)=>[n+i,f[k]]));
+  const duong=d=>'M'+d.map(q=>X(q[0]).toFixed(1)+' '+Y(q[1]).toFixed(1)).join('L'),tuCuoi=k=>[[n-1,ls[n-1].c]].concat(fc.map((f,i)=>[n+i,f[k]]));
   const dai=(a,c,o)=>`<path d="${duong(tuCuoi(a).concat(tuCuoi(c).reverse()))}Z" fill="var(--db)" fill-opacity="${o}"/>`;
   s+=dai('u95','l95',.22)+dai('u80','l80',.3);
   s+=`<line x1="${X(n-1)}" x2="${X(n-1)}" y1="${tren}" y2="${C-du}" stroke="#33436b"/>`;
-  s+=`<path d="${duong(ls.map((v,i)=>[i,v]))}" fill="none" stroke="var(--gia)" stroke-width="2" stroke-linejoin="round"/><path d="${duong(tuCuoi('giua'))}" fill="none" stroke="var(--db)" stroke-width="2.5"/>`;
+  s+=`${ls.map((x,i)=>{const a=Y(Math.max(x.o,x.c)),k=Math.max(1,Math.abs(Y(x.o)-Y(x.c)));return `<g class="nen" fill="${mau(x)}"><rect x="${(X(i)-.5).toFixed(1)}" y="${Y(x.h).toFixed(1)}" width="1" height="${Math.max(1,Y(x.l)-Y(x.h)).toFixed(1)}"/><rect x="${(X(i)-rong/2).toFixed(1)}" y="${a.toFixed(1)}" width="${rong.toFixed(1)}" height="${k.toFixed(1)}"/></g>`;}).join('')}<path d="${duong(tuCuoi('giua'))}" fill="none" stroke="var(--db)" stroke-width="2.5"/>`;
   s+=`<g class="tro" style="display:none"><line y1="${tren}" y2="${C-du}" stroke="#8c9abb"/><circle r="4.5" stroke="#0e1525" stroke-width="2"/></g>`;
-  el.innerHTML=`<svg viewBox="0 0 ${W} ${C}" height="${C}" tabindex="0" role="img" aria-label="Giá ${tk} 120 phiên gần nhất và dự báo ${r.h} phiên tới. Số liệu dự báo nằm trong bảng bên dưới." font-size="11" fill="#8c9abb">${s}</svg><div class="tip"></div>`;
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${C}" height="${C}" tabindex="0" role="img" aria-label="Biểu đồ nến ${tk} ${n} phiên gần nhất và dự báo ${r.h} phiên tới. Số liệu dự báo nằm trong bảng bên dưới." font-size="11" fill="#8c9abb">${s}</svg><div class="tip"></div>`;
   const svg=el.firstChild,tip=el.lastChild,tro=svg.querySelector('.tro');let vt=n-1;
-  const hien=i=>{vt=i=Math.max(0,Math.min(N-1,i));const f=i>=n?fc[i-n]:null,v=f?f.giua:ls[i],l=tro.firstChild,c=tro.lastChild;tro.style.display='';l.setAttribute('x1',X(i));l.setAttribute('x2',X(i));
-    c.setAttribute('cx',X(i));c.setAttribute('cy',Y(v));c.setAttribute('fill',f?'var(--db)':'var(--gia)');
-    tip.innerHTML=`<b>${gia(v,tk)}</b><div>${f?'Dự báo T+'+f.b+' ('+dm(toi[i-n])+')':'Đóng cửa '+dmy(lng[i])}</div>`+(f?`<div>80%: ${gia(f.l80,tk)} – ${gia(f.u80,tk)}</div><div>95%: ${gia(f.l95,tk)} – ${gia(f.u95,tk)}</div>`:'');
+  const hien=i=>{vt=i=Math.max(0,Math.min(N-1,i));const f=i>=n?fc[i-n]:null,x0=f?null:ls[i],v=f?f.giua:x0.c,l=tro.firstChild,c=tro.lastChild;tro.style.display='';l.setAttribute('x1',X(i));l.setAttribute('x2',X(i));
+    c.setAttribute('cx',X(i));c.setAttribute('cy',Y(v));c.style.display=f?'':'none';c.setAttribute('fill','var(--db)');
+    tip.innerHTML=`<b>${gia(v,tk)}</b><div>${f?'Dự báo T+'+f.b+' ('+dm(toi[i-n])+')':'Đóng cửa '+dmy(lng[i])+(i?' ('+ptDau(v/ls[i-1].c-1)+')':'')}</div>`+(x0?`<div>Mở cửa ${gia(x0.o,tk)}</div><div>Cao ${gia(x0.h,tk)}, thấp ${gia(x0.l,tk)}</div>`:'')+(f?`<div>80%: ${gia(f.l80,tk)} – ${gia(f.u80,tk)}</div><div>95%: ${gia(f.l95,tk)} – ${gia(f.u95,tk)}</div>`:'');
     tip.style.display='block';const x=X(i)*el.clientWidth/W;tip.style.left=Math.max(0,x>el.clientWidth/2?x-tip.offsetWidth-12:x+12)+'px';tip.style.top='14px';};
   const an=()=>{tip.style.display='none';tro.style.display='none';};
   const tu=e=>{const q=svg.getBoundingClientRect();hien(Math.round(((e.clientX-q.left)*W/q.width-tr)/(W-tr-ph)*(N-1)));};
@@ -292,7 +293,7 @@ function veChiTiet(){
     <div class="o"><b>${gia(f.giua,tk)} (${ptDau(f.giua/r.cuoi-1)})</b><span>Dự báo sau ${r.h} phiên</span></div>
     <div class="o"><b>${gia(f.l95,tk)} – ${gia(f.u95,tk)}</b><span>Vùng dao động 95% (${ptDau(f.l95/r.cuoi-1)} đến ${ptDau(f.u95/r.cuoi-1)})</span></div></div>
     <div class="kl"><p>${nhanKQ(r.bt.h.kq)} &nbsp;${cauTinCay(r)}</p><p>${cauDai(r)}</p>${r.dat?'':'<p class="loi">Không mô hình nào trong 16 mô hình đã thử qua được kiểm tra phần dư. Xem số của mã này với độ tin cậy thấp.</p>'}${cat?`<p class="loi">Đã bỏ dữ liệu trước ${dmy(cat.ngay)} vì hôm đó giá nhảy ${ptDau(cat.tl,0)}, có thể do chia tách mà nguồn chưa điều chỉnh. Còn ${so(r.n,0)} phiên.</p>`:r.n<1200?`<p class="loi">Mã này chỉ có ${so(r.n,0)} phiên dữ liệu, chưa đủ 5 năm.</p>`:''}</div></section>
-  <section class="the"><h2>120 phiên gần nhất và ${r.h} phiên tới</h2><div class="chu"><span><i style="width:18px;height:2px;background:var(--gia)"></i>Giá đóng cửa</span><span><i style="width:18px;height:3px;background:var(--db)"></i>Dự báo</span><span><i style="width:14px;height:11px;background:var(--db);opacity:.5"></i>Vùng 80%</span><span><i style="width:14px;height:11px;background:var(--db);opacity:.22"></i>Vùng 95%</span></div><div class="bd" id="bdGia"></div></section>
+  <section class="the"><h2 id="tenBd"></h2><div class="chu"><span><i style="width:7px;height:13px;background:var(--up)"></i>Nến tăng</span><span><i style="width:7px;height:13px;background:var(--dn)"></i>Nến giảm</span><span><i style="width:18px;height:3px;background:var(--db)"></i>Dự báo</span><span><i style="width:14px;height:11px;background:var(--db);opacity:.5"></i>Vùng 80%</span><span><i style="width:14px;height:11px;background:var(--db);opacity:.22"></i>Vùng 95%</span></div><div class="bd" id="bdGia"></div></section>
   <div class="hai"><section class="the"><h2>Dự báo từng mốc (${dv})</h2><div class="cuon"><table><thead><tr><th>Phiên</th><th>Dự báo</th><th>Vùng 80%</th><th>Vùng 95%</th></tr></thead><tbody>${moc(r.h).map(k=>{const q=r.dubao[k-1];return `<tr><td>T+${k} <span class="mo">${dm(toi[k-1])}</span></td><td><b>${gia(q.giua,tk)}</b></td><td>${gia(q.l80,tk)} – ${gia(q.u80,tk)}</td><td>${gia(q.l95,tk)} – ${gia(q.u95,tk)}</td></tr>`;}).join('')}</tbody></table></div><p class="tt" style="margin-top:8px">Ngày dự kiến chỉ bỏ thứ bảy và chủ nhật, chưa trừ ngày nghỉ lễ.</p></section>
   <section class="the"><h2>Thử lại trên ${r.bt.nT} phiên gần nhất</h2><div class="cuon"><table><thead><tr><th>Tầm</th><th>RMSE mô hình</th><th>RMSE giữ nguyên</th><th>Tỷ lệ</th><th>MAE hai cách</th><th>Đúng hướng</th><th>Trúng vùng 80 / 95%</th><th>Kết quả</th></tr></thead><tbody>${bt(r.bt.mot,'1 phiên')}${bt(r.bt.h,r.h+' phiên')}</tbody></table></div><p class="tt" style="margin-top:8px">Sai số tính theo % giá, so với cách đoán giá giữ nguyên. Tỷ lệ dưới 1 nghĩa là mô hình sai ít hơn. Chỉ ghi Thắng hoặc Thua khi chênh lệch có ý nghĩa thống kê 5% (Diebold–Mariano). Mô hình dùng để thử là ARIMA(${r.bt.p},${r.bt.d},${r.bt.q}), chọn chỉ từ dữ liệu trước đoạn thử.</p></section></div>
   <section class="the"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px"><h2 style="margin:0">Bản gửi khách</h2><button class="nut" id="nutChep">Sao chép</button></div><div id="guiKhach"></div></section>
@@ -308,7 +309,7 @@ async function duBao(tk){
   try{
     const d=await taiGia(tk);if(l!==luot)return;if(d.cat&&d.cat.thieu)throw new Error(d.cat.thieu);
     const r=await thoChinh.tinh(d.gia,H,false);if(l!==luot)return;
-    HT={tk,r,g:d.gia,ng:d.ngay,cat:d.cat,toi:phienToi(d.ngay[d.ngay.length-1],H)};
+    HT={tk,r,g:d.gia,nen:d.nen,ng:d.ngay,cat:d.cat,toi:phienToi(d.ngay[d.ngay.length-1],H)};
     veChiTiet();$('tt').textContent='Dữ liệu đến phiên '+dmy(d.ngay[d.ngay.length-1]);
   }catch(e){if(l!==luot)return;HT=null;$('tt').textContent='';$('chiTiet').innerHTML='<section class="the loi"></section>';$('chiTiet').firstChild.textContent='Chưa dự báo được '+tk+': '+e.message+'.';}
   $('chiTiet').classList.remove('cho');
