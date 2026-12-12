@@ -88,20 +88,9 @@
         '<option value="can">Cân bằng · free</option>' +
         '<option value="sau">Kỹ hơn · free</option></select>' +
       '<button class="x" id="aiChep" title="Chép câu hỏi + số liệu để dán sang Claude/Gemini web">📋</button>' +
-      '<button class="x" id="aiKhoaBtn" title="Khoá Gemini">🔑</button>' +
       '<button class="x" id="aiXoa" title="Xoá hội thoại">⟳</button>' +
       '<button class="x" id="aiDong" title="Đóng">✕</button></div>' +
     '<div id="aiCtx"></div><div id="aiBody"></div><div id="aiGoi"></div>' +
-    '<div id="aiKhoaBox"><div class="t">Dán khoá <b>miễn phí</b> của một hoặc nhiều nhà — ' +
-      'ngăn bằng <b>dấu phẩy</b>, bên nào lỗi thì tự chuyển sang bên kia:<br>' +
-      '· <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google Gemini</a> <code>AQ.</code>/<code>AIza</code> &nbsp;' +
-      '· <a href="https://console.groq.com/keys" target="_blank" rel="noopener">Groq</a> <code>gsk_</code><br>' +
-      '· <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">OpenRouter</a> <code>sk-or-</code> &nbsp;' +
-      '· <a href="https://cloud.cerebras.ai" target="_blank" rel="noopener">Cerebras</a> <code>csk-</code><br>' +
-      'Không có khoá thì vẫn dùng nút 📋 để chép sang Claude.</div>' +
-      '<div class="r"><input id="aiKhoa" type="password" autocomplete="off" spellcheck="false" placeholder="AQ.… , gsk_… , sk-or-…">' +
-      '<button id="aiKhoaLuu">Lưu</button><button id="aiKhoaXoa" title="Xoá khoá khỏi máy này">Xoá</button></div>' +
-      '<div id="aiKhoaNote"></div></div>' +
     '<div id="aiBot"><textarea id="aiIn" rows="1" placeholder="Hỏi về số liệu đang hiện trên trang…"></textarea>' +
       '<button id="aiGui">Gửi</button></div>';
   document.body.appendChild(fab); document.body.appendChild(wrap);
@@ -191,23 +180,12 @@
     body.scrollTop = body.scrollHeight;
   }
 
-  /* ── khoá Gemini ──────────────────────────────────────────── */
-  function layKhoa() { try { return localStorage.getItem(K_KHOA) || ''; } catch (e) { return ''; } }
-  function veKhoaNote() {
-    var k = layKhoa();
-    var TEN = { 'AQ.': 'Gemini', 'AIz': 'Gemini', 'gsk': 'Groq', 'sk-': 'OpenRouter', 'csk': 'Cerebras' };
-    var ds = k ? k.split(',').map(function (x) { return (TEN[x.trim().slice(0, 3)] || '?') + ' …' + x.trim().slice(-5); }) : [];
-    $('aiKhoaNote').innerHTML = k
-      ? '✓ Đang dùng ' + ds.length + ' khoá: <b>' + ds.join('</b>, <b>') + '</b>. ' +
-        'Gói miễn phí giới hạn theo lượt/phút; bên nào lỗi thì trang tự chuyển sang bên còn lại.'
-      : 'Khoá chỉ nằm trong localStorage của trình duyệt này, không đồng bộ sang máy khác.';
-  }
-  function moKhoa(batBuoc) {
-    $('aiKhoaBox').classList.add('mo');
-    $('aiKhoa').value = layKhoa();
-    veKhoaNote();
-    if (batBuoc) $('aiKhoa').focus();
-  }
+  /* ── khoá AI ───────────────────────────────────────────────
+     Khoá CHỈ nằm trên máy chủ (GEMINI_API_KEY… ở Vercel), máy nào cũng dùng chung.
+     Trình duyệt không giữ khoá; khoá cũ lỡ dán vào máy này thì xoá đi. */
+  try { [K_KHOA, 'dnse_key', 'dnse_secret'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+  function layKhoa() { return ''; }
+  function moKhoa() {}
 
   /* ── chép sang AI khác (không cần khoá) ───────────────────── */
   var LUAT = [
@@ -374,43 +352,11 @@
   fab.onclick = function () {
     wrap.classList.add('mo'); fab.style.display = 'none';
     veCtx(); veGoiY();
-    if (!layKhoa() && !hoiDap.length) moKhoa(false);
     inp.focus();
   };
   $('aiDong').onclick = function () { wrap.classList.remove('mo'); fab.style.display = 'flex'; };
   $('aiXoa').onclick = function () { hoiDap = []; body.innerHTML = ''; luu(); veCtx(); veGoiY(); };
   $('aiChep').onclick = chep;
-  $('aiKhoaBtn').onclick = function () {
-    var b = $('aiKhoaBox');
-    if (b.classList.contains('mo')) b.classList.remove('mo'); else moKhoa(true);
-  };
-  $('aiKhoaLuu').onclick = function () {
-    var v = $('aiKhoa').value.trim();
-    // nhiều khoá ngăn bằng dấu phẩy; mỗi khoá phải nhận ra được nhà cung cấp
-    var ds = v.split(',').map(function (x) { return x.trim(); }).filter(Boolean);
-    var la = function (k) { return /^[A-Za-z0-9._-]{20,400}$/.test(k); };
-    var biet = function (k) { return /^(AQ\.|AIza|gsk_|sk-or-|csk-)/.test(k); };
-    var xau = ds.filter(function (k) { return !la(k) || !biet(k); });
-    if (!ds.length || xau.length) {
-      $('aiKhoaNote').innerHTML = '⚠ Không nhận ra ' + (xau.length || 1) + ' khoá. ' +
-        'Khoá phải bắt đầu bằng <b>AQ.</b> / <b>AIza</b> (Gemini), <b>gsk_</b> (Groq), ' +
-        '<b>sk-or-</b> (OpenRouter) hoặc <b>csk-</b> (Cerebras). Nhiều khoá thì ngăn bằng dấu phẩy.';
-      return;
-    }
-    v = ds.join(',');
-    try { localStorage.setItem(K_KHOA, v); } catch (e) {
-      $('aiKhoaNote').textContent = '⚠ Trình duyệt không cho lưu (chế độ ẩn danh?). Khoá chỉ dùng được tới khi đóng tab.';
-    }
-    $('aiKhoaBox').classList.remove('mo');
-    theM('a', '✓ Đã lưu khoá. Hỏi được rồi.');
-  };
-  $('aiKhoaXoa').onclick = function () {
-    try { localStorage.removeItem(K_KHOA); } catch (e) {}
-    $('aiKhoa').value = ''; veKhoaNote();
-  };
-  $('aiKhoa').addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') { e.preventDefault(); $('aiKhoaLuu').onclick(); }
-  });
   // nhớ mức đã chọn, khỏi phải đổi lại mỗi lần mở trang
   try {
     var mucCu = localStorage.getItem('ai_muc');

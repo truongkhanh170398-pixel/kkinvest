@@ -284,15 +284,8 @@
         </div>
         <div class="hrow hide" id="dnseBox">
           <button class="ctl" id="btnDnse">Kết nối tick</button>
-          <button class="ctl" id="btnKhoa" title="Chỉ cần khi máy chủ chưa đặt DNSE_API_KEY">🔑 Khoá</button>
           <button class="ctl" id="btnSoat">🔎 Đối soát dữ liệu</button>
           <span class="stat" id="dStat">○ chưa nối</span>
-        </div>
-        <div class="hrow hide" id="khoaBox">
-          <input class="srch" id="dKey" type="password" placeholder="DNSE API key" autocomplete="off" style="width:260px">
-          <input class="srch" id="dSec" type="password" placeholder="DNSE API secret" autocomplete="off" style="width:260px">
-          <button class="ctl" id="btnKhoaLuu">Lưu</button>
-          <span class="stat" id="khoaSt">Nên đặt ở Vercel → Environment Variables để khoá không nằm trong trình duyệt</span>
         </div>
         <div class="hrow hide" id="soatBox"><div id="soatBody" style="width:100%"></div>
         </div>
@@ -736,10 +729,10 @@ const SRC_DNSE=(function(){
   }
   const bao=s=>{if(onStat)onStat(s);};
 
-  function khoaTay(){
-    try{const k=localStorage.getItem('dnse_key')||'',s=localStorage.getItem('dnse_secret')||'';
-      return (k&&s)?{k,s}:null;}catch(e){return null;}
-  }
+  /* Khoá DNSE CHỈ nằm trên máy chủ (biến môi trường Vercel), máy nào mở trang cũng
+     dùng chung. Trang không giữ khoá nào; khoá cũ lỡ dán vào trình duyệt thì xoá đi. */
+  try{localStorage.removeItem('dnse_key');localStorage.removeItem('dnse_secret');}catch(e){}
+  function khoaTay(){ return null; }
 
   function nhan(m){
     const tk=m.symbol||m.s; if(!tk)return;
@@ -1393,19 +1386,6 @@ $('btnDnse').onclick=async()=>{
   const ok=await SRC_DNSE.connect(s=>{$('dStat').textContent=s;});
   $('btnDnse').disabled=false;
   if(ok){ if(liveT)clearInterval(liveT); liveT=setInterval(()=>{if(SOURCE===SRC_DNSE)load(false);},3000); load(false); }
-  else { $('khoaBox').className='hrow'; }
-};
-$('btnKhoa').onclick=()=>{
-  const b=$('khoaBox');
-  b.className=b.className.includes('hide')?'hrow':'hrow hide';
-  try{ $('dKey').value=localStorage.getItem('dnse_key')||''; $('dSec').value=localStorage.getItem('dnse_secret')||''; }catch(e){}
-};
-$('btnKhoaLuu').onclick=()=>{
-  const k=$('dKey').value.trim(), s=$('dSec').value.trim();
-  if(!k||!s){ $('khoaSt').textContent='⚠ Cần cả key lẫn secret'; return; }
-  try{ localStorage.setItem('dnse_key',k); localStorage.setItem('dnse_secret',s); }catch(e){}
-  $('khoaSt').textContent='✓ đã lưu trong trình duyệt này — bấm Kết nối tick';
-  $('khoaBox').className='hrow hide';
 };
 $('btnSoat').onclick=async()=>{
   const box=$('soatBox'), body=$('soatBody');
@@ -1422,10 +1402,9 @@ $('btnSoat').onclick=async()=>{
       +'<div class="bs">'+(st.connected?'● đang nối':'○ chưa nối')+' · '+st.nTick+' tick · '
       +st.soMa+' mã có khớp · giữ '+st.kept+' lệnh'+(st.nLoi?' · '+st.nLoi+' lỗi':'')+'</div></div>';
     h+='<div class="ndrow" style="color:var(--muted)">Khoá: '
-      +(st.coKhoaTay?'đang dùng khoá dán trong trình duyệt này'
-                    :'lấy từ máy chủ (DNSE_API_KEY). Chưa đặt thì bấm 🔑 để dán tạm.')+'</div>';
+      +'nằm trên máy chủ (DNSE_API_KEY), máy nào cũng dùng chung.</div>';
     if(!st.connected)
-      h+='<div class="ndrow" style="color:var(--muted)">Bấm <b>Kết nối tick</b>. Nếu báo lỗi khoá thì bấm <b>🔑 Khoá</b> để dán key/secret DNSE.</div>';
+      h+='<div class="ndrow" style="color:var(--muted)">Bấm <b>Kết nối tick</b>. Nếu báo lỗi khoá thì khoá trên máy chủ đã hết hạn hoặc bị đổi: cập nhật DNSE_API_KEY / DNSE_API_SECRET ở Vercel.</div>';
     else if(!st.nTick)
       h+='<div class="ndrow" style="color:var(--muted)">Ngoài giờ khớp lệnh thì không có tick là bình thường. Trong giờ mà vẫn 0 thì chờ thêm ít giây rồi bấm lại.</div>';
     body.innerHTML=h;

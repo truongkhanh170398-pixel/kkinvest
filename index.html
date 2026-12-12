@@ -717,7 +717,7 @@ function chonTinChoAI(){
 }
 const ngayGio=t=>{const d=new Date(t),p=n=>String(n).padStart(2,'0');
   return p(d.getDate())+'/'+p(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes());};
-function aiTinKhoa(){try{return localStorage.getItem('ai_khoa_gemini')||'';}catch(e){return '';}}
+function aiTinKhoa(){return '';}   // khoá AI chỉ nằm trên máy chủ
 function aiTinNho(){try{return JSON.parse(localStorage.getItem(AITIN_K)||'null');}catch(e){return null;}}
 function veAiTin(ds,ghiChu){
   const b=$i('aiTinBody'); if(!b)return;
@@ -775,7 +775,7 @@ async function locTinAI(ep){
     if(!r.ok||(r.headers.get('content-type')||'').indexOf('event-stream')<0){
       let j=null;try{j=await r.json();}catch(e){}
       veAiTin([],(j&&j.loi?j.loi:'Gọi AI lỗi '+r.status)
-        +(j&&j.canKhoa?' — mở ô Hỏi đáp AI ở góc phải, bấm 🔑 rồi dán khoá miễn phí.':''));
+        +(j&&j.canKhoa?' — khoá AI trên máy chủ (GEMINI_API_KEY ở Vercel) đang thiếu hoặc hết hạn.':''));
       $i('aiTinUpd').textContent=''; _aiTinLoiLuc=Date.now();
       return;
     }
