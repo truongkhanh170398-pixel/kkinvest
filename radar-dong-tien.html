@@ -1666,7 +1666,13 @@ try{ const nl=localStorage.getItem('radar_nguong');
 // Mở trang là vào luôn nguồn đã chọn lần trước — kể cả trên điện thoại. Chọn Tick
 // DNSE một lần thì từ đó cứ mở trang là tự nối luồng và quét lệnh lớn, không phải
 // bấm lại gì. Tick nhận được ghi vào máy theo ngày nên F5 hay đóng mở không mất.
-let nguonLuu=''; try{nguonLuu=localStorage.getItem('radar_nguon')||'';}catch(e){}
+// Mặc định MỌI máy dùng Tick DNSE: khoá đã nằm trên máy chủ nên máy nào cũng nối được.
+// Trước đây máy chưa từng chọn thì rơi về Nến 1 phút (20 giây mới lấy một lần, nến
+// phải chốt mới có) nên máy thứ hai thấy dữ liệu trong phiên chậm hẳn. Chuyển một lần
+// cho máy đã lỡ lưu nguồn khác; sau đó anh chọn nguồn nào thì trang nhớ nguồn đó.
+let nguonLuu=dnse;
+try{ if(!localStorage.getItem(radar_nguon_v2)){localStorage.setItem(radar_nguon,dnse);localStorage.setItem(radar_nguon_v2,1);}
+  nguonLuu=localStorage.getItem(radar_nguon)||dnse; }catch(e){}
 if(nguonLuu==='dnse'){
   SOURCE=SRC_DNSE;
   $('segSrc').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.x==='dnse'));
