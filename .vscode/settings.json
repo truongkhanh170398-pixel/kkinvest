@@ -6,7 +6,7 @@
   "explorer.fileNesting.enabled": true,
   "explorer.fileNesting.expand": false,
   "explorer.fileNesting.patterns": {
-    "index.html": "mobile.css, an-ghi-chu.js, tro-ly-ai.js, ai-boicanh-index.js, vercel.json, .vercelignore, .gitignore",
+    "index.html": "mobile.css, an-ghi-chu.js, tro-ly-ai.js, tuyet-roi.js, ai-boicanh-index.js, vercel.json, .vercelignore, .gitignore",
     "radar-dong-tien.html": "lich-su-dnse.js, ai-boicanh-radar.js, MO-RADAR.bat, LAY-LICH-SU-DNSE.bat, chay-ngam.vbs, dnse-key.txt",
     "phan-tich-co-ban.html": "ai-boicanh-coban.js, MO-BANG-GIA.bat",
     "ban-tin.html": "quet-aas.js, phan-tich-aas.js, don-nguon.js, aas-*.json",
