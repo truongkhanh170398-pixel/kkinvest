@@ -278,6 +278,7 @@
         </div>
         <div class="hrow">
           <div class="seg" id="segSrc"><button class="on" data-x="rt">⚡ Realtime 24hMoney</button><button data-x="min">📊 Nến 1 phút</button><button data-x="dnse">🔴 Tick DNSE</button></div>
+          <span class="stat" id="baoNguon" style="color:#e2b33b;display:none" role="status"></span>
           <div class="seg" id="segSide"><button class="on" data-s="all">Tất cả</button><button data-s="buy">MUA</button><button data-s="sell">BÁN</button></div>
           <button class="ctl" id="btnRf">⟳ Làm mới</button>
           <span class="stat" id="stat">⏳ đang tải…</span>
@@ -1371,7 +1372,8 @@ $('segSrc').querySelectorAll('button').forEach(b=>b.onclick=async()=>{
   $('segSrc').querySelectorAll('button').forEach(x=>x.classList.remove('on'));
   b.classList.add('on');
   const x=b.dataset.x, dnse=x==='dnse';
-  try{localStorage.setItem('radar_nguon',x);}catch(e){}   // nhớ để lần sau vào là đúng nguồn
+  // tự chuyển dự phòng thì KHÔNG ghi nhớ: lần sau mở trang vẫn thử Tick DNSE trước
+  if(!duPhong){ try{localStorage.setItem('radar_nguon',x);}catch(e){} $('baoNguon').style.display='none'; }   // nhớ để lần sau vào là đúng nguồn
   $('dnseBox').className='hrow'+(dnse?'':' hide');
   if(SOURCE&&SOURCE.dung)SOURCE.dung();                 // tắt vòng quét của nguồn đang chạy
   SOURCE = dnse?SRC_DNSE:(x==='rt'?SRC_24H:SRC_MINUTE);
@@ -1381,11 +1383,34 @@ $('segSrc').querySelectorAll('button').forEach(b=>b.onclick=async()=>{
   // bắt bấm thêm nút "Kết nối tick" chỉ làm người dùng tưởng nguồn bị hỏng.
   if(dnse && !SRC_DNSE.stats().connected) $('btnDnse').onclick();
 });
+/* Tick DNSE hỏng thì tự lùi về Realtime 24hMoney (không cần khoá), kèm một dòng báo.
+   Hai trường hợp: không nối được luồng (khoá hết hạn, DNSE lỗi), hoặc nối được mà
+   trong giờ khớp lệnh 2 phút liền không có tick nào. Nguồn đã chọn vẫn giữ là DNSE,
+   nên lần sau mở trang lại thử DNSE trước. */
+let duPhong=false, canhTick=null;
+async function chuyenDuPhong(lyDo){
+  if(SOURCE!==SRC_DNSE)return;
+  if(canhTick){clearInterval(canhTick);canhTick=null;}
+  try{SRC_DNSE.dung&&SRC_DNSE.dung();}catch(e){}
+  duPhong=true;
+  try{ await $('segSrc').querySelector('[data-x="rt"]').onclick(); } finally { duPhong=false; }
+  const b=$('baoNguon'); b.textContent='⚠ Tick DNSE '+lyDo+' — đang tạm dùng Realtime 24hMoney'; b.style.display='';
+}
 $('btnDnse').onclick=async()=>{
   $('btnDnse').disabled=true;
   const ok=await SRC_DNSE.connect(s=>{$('dStat').textContent=s;});
   $('btnDnse').disabled=false;
-  if(ok){ if(liveT)clearInterval(liveT); liveT=setInterval(()=>{if(SOURCE===SRC_DNSE)load(false);},3000); load(false); }
+  if(ok){
+    if(liveT)clearInterval(liveT); liveT=setInterval(()=>{if(SOURCE===SRC_DNSE)load(false);},3000); load(false);
+    if(canhTick)clearInterval(canhTick);
+    let khongTick=0, truoc=SRC_DNSE.stats().nTick;
+    canhTick=setInterval(()=>{
+      if(SOURCE!==SRC_DNSE){clearInterval(canhTick);canhTick=null;return;}
+      const n=SRC_DNSE.stats().nTick;
+      khongTick=(inSession()&&n===truoc)?khongTick+30:0; truoc=n;
+      if(khongTick>=120)chuyenDuPhong('nối được nhưng 2 phút không có lệnh khớp nào');
+    },30000);
+  } else chuyenDuPhong('không nối được ('+String($('dStat').textContent||'').replace(/^⚠\s*/,'').slice(0,60)+')');
 };
 $('btnSoat').onclick=async()=>{
   const box=$('soatBox'), body=$('soatBody');
