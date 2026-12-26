@@ -7,7 +7,7 @@
 <title>KKINVEST · Backtest chiến lược</title>
 <style>
   :root{--bg:#080b13;--card:#0e1525;--card2:#141d31;--line:#1c2740;--txt:#e8edf7;--muted:#8c9abb;--accent:#e2b33b;--accent2:#4f8cff;--up:#26c281;--dn:#f0556b;
-    --s1:#4f8cff;--s2:#c4721f;--s3:#9468e0;--s4:#1f9e8f;--s5:#8c9abb}
+    --s1:#4f8cff;--s2:#c4721f;--s3:#9468e0;--s4:#1f9e8f;--s5:#8c9abb;--s6:#d4537e}
   *{box-sizing:border-box;margin:0;padding:0}
   body{background:radial-gradient(1200px 700px at 50% -260px,#0c1730,#080b13);color:var(--txt);font-family:"Segoe UI",system-ui,Roboto,Arial,sans-serif;line-height:1.45;padding:0 0 70px}
   .wrap{max-width:1500px;margin:0 auto;padding:0 16px}
@@ -152,7 +152,8 @@ const maHopLe=s=>/^[A-Z0-9]{3,10}$/.test(s);
 function watchlist(){try{const a=JSON.parse(localStorage.getItem('bd_watchlist'));if(Array.isArray(a)){const b=a.map(x=>String(x).toUpperCase()).filter(maHopLe);if(b.length)return b;}}catch(e){}return DEFAULT_WL;}
 
 /* chiến lược: màu cố định theo chiến lược, không theo thứ hạng */
-const CL={duckman:{ten:'DuckMan ≥4/9',mau:'var(--s1)',luat:'Mua khi DuckMan Score ≥ 4/9 (đúng công thức trang Lọc DuckMan). Bán khi giá đóng cửa dưới EMA21.'},
+const CL={canslim:{ten:'Điểm mua CANSLIM',mau:'var(--s6)',luat:'Mua khi giá đóng cửa vượt đỉnh 4 phiên trước, bán khi thủng đáy 8 phiên trước (đúng công thức trang Điểm mua).'},
+  duckman:{ten:'DuckMan ≥4/9',mau:'var(--s1)',luat:'Mua khi DuckMan Score ≥ 4/9 (đúng công thức trang Lọc DuckMan). Bán khi giá đóng cửa dưới EMA21.'},
   weinstein:{ten:'Weinstein Stage 2',mau:'var(--s2)',luat:'Mua ở phiên Stage 2A đầu tiên của mỗi đợt Stage 2 (đúng công thức trang Weinstein). Bán khi sang Stage 3 hoặc 4.'},
   ma20:{ten:'Cắt MA20',mau:'var(--s3)',luat:'Mua khi giá đóng cửa cắt lên SMA20, bán khi cắt xuống. Lệnh mẫu đơn giản để đối chứng.'}};
 const MOC={giu:{ten:'Giữ nguyên mã',mau:'var(--s4)'},vni:{ten:'Giữ VN-Index',mau:'var(--s5)',net:'5 4'}};
@@ -189,7 +190,7 @@ function taoTho(){
   return {chay:(R,RI,cfg)=>new Promise((a,b)=>{cho.set(++id,[a,b]);w.postMessage({id,R,RI,cfg});}),tat(){w.terminate();cho.forEach(c=>c[1](new Error('huỷ')));cho.clear();}};
 }
 
-let CHON=['duckman','weinstein','ma20'],MA='FPT',RO='vn30';
+let CHON=['canslim','duckman','weinstein','ma20'],MA='FPT',RO='vn30';
 try{const c=JSON.parse(localStorage.getItem('kk_bt_chon')||'{}');if(Array.isArray(c.CHON)&&c.CHON.length)CHON=c.CHON.filter(x=>CL[x]);if(maHopLe(c.MA||''))MA=c.MA;if(['wl','vn30','all'].includes(c.RO))RO=c.RO;
   for(const k of ['phiMua','phiBan','thueBan','catLo','gtMin'])if(isFinite(c[k]))$(k).value=c[k];}catch(e){}
 const cfg=gon=>({phiMua:+$('phiMua').value||0,phiBan:+$('phiBan').value||0,thueBan:+$('thueBan').value||0,catLo:+$('catLo').value||0,gtMin:+$('gtMin').value||0,chienLuoc:CHON.slice(),gon});

@@ -175,6 +175,17 @@
         else if (cd[i] === 21 && !daMua) { mua[i] = true; daMua = true; }
         if (cd[i] >= 30) ban[i] = true;
       }
+    } else if (cl === 'canslim') {
+      /* Chép nguyên scan() của diem-mua.html: MUA khi đóng cửa ≥ đỉnh 4 phiên trước,
+         BÁN khi đóng cửa ≤ đáy 8 phiên trước; mỗi tín hiệu chỉ tính lần đầu sau tín
+         hiệu ngược chiều (cờ inBuy/inSell như trang gốc). */
+      const H = R.map(r => r.h), L = R.map(r => r.l); let inBuy = false, inSell = false;
+      for (let i = 8; i < n; i++) {
+        const m = C[i] >= H[i - 1] && C[i] >= H[i - 2] && C[i] >= H[i - 3] && C[i] >= H[i - 4];
+        const b = C[i] <= L[i - 1] && C[i] <= L[i - 2] && C[i] <= L[i - 3] && C[i] <= L[i - 4] && C[i] <= L[i - 5] && C[i] <= L[i - 6] && C[i] <= L[i - 7] && C[i] <= L[i - 8];
+        if (m && !inBuy) { inBuy = true; inSell = false; mua[i] = true; }
+        if (b && !inSell) { inSell = true; inBuy = false; ban[i] = true; }
+      }
     } else if (cl === 'duckman') {
       const d = duckAll(R, IDX, tu);
       for (let i = Math.max(1, tu - 1); i < n; i++) { if (d.score[i] == null) continue; if (d.score[i] >= 4) mua[i] = true; if (C[i] < d.e21[i]) ban[i] = true; }
