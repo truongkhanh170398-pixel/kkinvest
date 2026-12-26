@@ -12,7 +12,8 @@
     "ban-tin.html": "quet-aas.js, phan-tich-aas.js, don-nguon.js, aas-*.json",
     "valuation-terminal.html": "bao-cao-1trang.js, nen-ma.js, capnhat-bctc.js",
     "loc-duckman.html": "RS Duck Man.afl",
-    "arima.html": "arima-may.js"
+    "arima.html": "arima-may.js",
+    "backtest.html": "bt-may.js"
   },
 
   // Ẩn hẳn đồ không thuộc website (thư viện, backup, file .skill, rác giải nén)
