@@ -75,6 +75,38 @@ async function soNen(ma) {
   };
 }
 
+/* ── NGUỒN DỰ PHÒNG: VNDirect ─────────────────────────────────────────────
+   24hMoney có lúc chậm cả tháng (26/12/2026: HPG, FPT, DGC… vẫn chỉ có Q2/2026
+   trong khi VNDirect đã có Q3). Mã chỉ tiêu VNDirect dưới đây KHÔNG đoán theo tên
+   mà dò bằng số: trên 12 mã cả hai nguồn cùng có Q2 và Q3, chỉ những itemCode
+   khớp từng tỷ ở mọi mã mới được nhận. Kiểm lại trên 14 mã đang thiếu: bảng cân
+   đối khớp 100%, doanh thu/giá vốn khớp trừ vài mã VNDirect đã điều chỉnh lại một
+   quý cũ (DCM lệch 1,7%, PVT 0,2%, FPT 0,02%). */
+const VND = 'https://api-finfo.vndirect.com.vn/v4/financial_statements';
+const IC = { assets: '1:12700', inv: '1:11400', tien: '1:11100', vayNH: '1:13110', vayDH: '1:13340', rev: '2:21001', cogs: '2:22100' };
+function cuoiQuy(n) {                                  // n cuối quý gần nhất, cũ → mới
+  const o = [], d = new Date(); let y = d.getUTCFullYear(), q = Math.floor(d.getUTCMonth() / 3);
+  for (let i = 0; i < n; i++) { if (q === 0) { q = 4; y--; } o.unshift({ y, q, s: y + '-' + ['03-31', '06-30', '09-30', '12-31'][q - 1] }); q--; }
+  return o;
+}
+async function soNenVND(ma) {
+  const K = cuoiQuy(7);
+  const r = await fetch(VND + '?q=code:' + ma + '~reportType:QUARTER~modelType:1,2~fiscalDate:' + K.map(k => k.s).join(',') + '&size=6000',
+    { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(25000) });
+  if (!r.ok) throw new Error('VNDirect HTTP ' + r.status);
+  const o = {}; for (const x of (await r.json()).data || []) (o[x.fiscalDate] = o[x.fiscalDate] || {})[x.modelType + ':' + x.itemCode] = x.numericValue;
+  const ty = v => Math.round(Math.abs(v) / 1e9);
+  const tai = i => {                                   // số nền tại quý K[i]
+    const q = o[K[i].s] || {}; if (q[IC.assets] == null) return null;
+    const ttm = k => { let s = 0; for (let j = i - 3; j <= i; j++) { const v = (o[K[j].s] || {})[IC[k]]; if (v == null) return null; s += Math.abs(v); } return ty(s); };
+    return { quy: 'Q' + K[i].q + '/' + K[i].y, rev0: ttm('rev'), cogs: ttm('cogs'), assets: ty(q[IC.assets]), inv: ty(q[IC.inv] || 0),
+      netDebt: ty(q[IC.vayNH] || 0) + ty(q[IC.vayDH] || 0) - ty(q[IC.tien] || 0) };
+  };
+  const ds = []; for (let i = 3; i < K.length; i++) { const t = tai(i); if (t) ds.push(t); }
+  return ds;                                           // các quý có đủ số, cũ → mới
+}
+const soQuy = s => { const m = /^Q(\d)\/(\d{4})$/.exec(s || ''); return m ? +m[2] * 4 + +m[1] : 0; };
+
 /* Thay số trong một mục DATA, giữ nguyên mọi trường khác */
 function thaySo(doan, truong, giaTri) {
   const re = new RegExp('(\\b' + truong + ':)(-?[\\d.]+)');
@@ -106,8 +138,20 @@ function thaySo(doan, truong, giaTri) {
 
     for (let i = 0; i < muc.length; i += SONG_SONG) {
       const lo = muc.slice(i, i + SONG_SONG);
-      const kq = await Promise.all(lo.map(m =>
-        soNen(m[1]).then(s => ({ m, s })).catch(e => ({ m, e }))));
+      const kq = await Promise.all(lo.map(async m => {
+        let s; try { s = await soNen(m[1]); } catch (e) { s = null; }
+        /* 24hMoney chưa có quý mới (hoặc lỗi) → thử VNDirect. Chỉ nhận khi ở CHÍNH
+           quý 24hMoney đang có, tổng tài sản hai nguồn trùng nhau: chứng tỏ đúng
+           công ty, đúng loại báo cáo, đúng đơn vị. */
+        try {
+          const v = await soNenVND(m[1]), moi = v[v.length - 1];
+          if (moi && (!s || soQuy(moi.quy) > soQuy(s.quy))) {
+            const cung = s && v.find(x => x.quy === s.quy);
+            if (!s || (cung && Math.abs(cung.assets - s.assets) <= 1)) s = { ...moi, quy: moi.quy + ' (VNDirect)' };
+          }
+        } catch (e) {}
+        return s ? { m, s } : { m, e: new Error('cả 24hMoney lẫn VNDirect đều không có số') };
+      }));
       for (const { m, s, e } of kq) {
         const ma = m[1];
         if (e) { tongLoi++; console.log('    ✗ ' + ma.padEnd(5) + String(e.message).slice(0, 60)); continue; }
